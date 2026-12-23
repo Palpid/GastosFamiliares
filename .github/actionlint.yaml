@@ -1,0 +1,4 @@
+# Custom labels of the self-hosted runners, so actionlint does not flag them.
+self-hosted-runner:
+  labels:
+    - linux-build-cross
