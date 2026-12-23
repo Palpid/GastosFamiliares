@@ -1,0 +1,86 @@
+# specs/049-rust-control-plane-fusion (T07) — único servicio Docker "control-plane" (Rust),
+# sustituye a los dos servicios separados que había en el `worker/docker-compose.yml` retirado en
+# T09 (`control-plane` Node+ws + `mcp-gateway` Rust). Mismo motivo y misma postura de seguridad
+# que tenía aquel fichero: el propio VPS ya corre un `cloudflared` nativo fuera de Docker (túnel
+# "Pixel", gestiona ya ~11 rutas de otros servicios del mismo host) con una "Published application
+# route" para gastosfamiliares.example.com → http://localhost:8787 configurada desde el
+# dashboard de Cloudflare, sin necesitar un segundo `cloudflared` en Docker. Por eso el puerto de
+# este servicio se publica solo a `127.0.0.1` (nunca a todas las interfaces) — el tráfico público
+# solo debe llegar vía el túnel, nunca directo al VPS.
+
+services:
+  control-plane:
+    build:
+      # Contexto = raíz del repo (no `mcp-gateway/`): la etapa 1 del Dockerfile construye
+      # `frontend/`, que vive fuera de `mcp-gateway/` — ver el comentario de cabecera del propio
+      # Dockerfile.
+      context: ..
+      dockerfile: mcp-gateway/Dockerfile
+      # Bug real encontrado en el despliegue de v0.9.1 (2026-11-09): desde Buildx 0.10+ (aquí
+      # v0.31.1), `docker compose build` adjunta attestations de provenance+SBOM por defecto,
+      # exportando un manifest list (índice OCI) en vez de una imagen clásica de una sola
+      # plataforma. `docker compose up -d`/`docker images` siguen resolviendo el tag `:latest`
+      # al manifest de plataforma única cacheado anteriormente y nunca detectan el cambio, así
+      # que el contenedor nunca se recrea aunque el build compile código nuevo — confirmado
+      # comparando `docker image inspect mcp-gateway-control-plane:latest` antes/después de un
+      # build real (mismo Id). Desactivar las attestations fuerza la exportación clásica que sí
+      # sustituye el tag.
+      provenance: false
+      sbom: false
+    container_name: gastos-control-plane
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8787:8787'
+    environment:
+      # Dirección de bind interna del binario fusionado. Sigue llamándose `MCP_GATEWAY_ADDR`
+      # (nombre de antes de la fusión, `main.rs`) — no se renombra sin motivo: ahora este único
+      # proceso sirve el AS OAuth 2.1, la puerta MCP, el relay WS/HTTP de agentes entrantes
+      # (`/agent-connect`, antes `worker/`, specs/049 T03-T06), sus endpoints admin/internos, y el
+      # estático del frontend, todo en esta misma dirección.
+      - MCP_GATEWAY_ADDR=0.0.0.0:8787
+      # El relay ahora vive en el mismo proceso (specs/049 T05/T06) — en vez de apuntar a un
+      # contenedor `worker` separado (como antes), apunta a su propio loopback. Mismo
+      # host:puerto que `MCP_GATEWAY_ADDR` de arriba: configuración probada de punta a punta en
+      # T08 (ver Progreso de `odd/tasks/049-rust-control-plane-fusion.md`, donde el mismo patrón
+      # se validó con `127.0.0.1:18090` para ambas variables en el binario real).
+      - CONTROL_PLANE_BASE_URL=http://127.0.0.1:8787
+      # URL pública real de este proceso, detrás del túnel `cloudflared` del VPS (ver cabecera de
+      # este fichero) — issuer/resource del AS OAuth 2.1 y base para que `agent-channel` derive
+      # la URL HTTP del control plane.
+      - MCP_SERVER_PUBLIC_URL=${MCP_SERVER_PUBLIC_URL}
+      # SQLite local del AS OAuth 2.1 (specs/048) — antes `MCP_DCR_DIR`, ya corregido fuera de
+      # esta tarea (ver Progreso, 2026-10-24).
+      - MCP_OAUTH_DATA_DIR=/data
+      # Frontend ya construido, horneado en la imagen en `/app/public` por la etapa
+      # `frontend-build` del Dockerfile — coincide con el valor por defecto del binario
+      # (`static_route::DEFAULT_FRONTEND_PUBLIC_DIR`), fijado aquí solo para que quede explícito.
+      - FRONTEND_PUBLIC_DIR=public
+      # specs/049 T06: protege `GET|POST /admin/agents` (antes `ADMIN_SECRET` en el
+      # `worker/src/server/index.ts` retirado, FR-019).
+      - ADMIN_SECRET=${ADMIN_SECRET}
+      # Protege el Bearer ENTRANTE que verifica `GET /internal/agents/:instance_id/public-key`
+      # (ver el doc de `AppConfig::internal_gateway_secret` en
+      # `mcp-gateway/bin/mcp-server/src/lib.rs`). specs/061 retiró su otro uso (Bearer saliente
+      # del puente admin de Keycloak hacia `CONTROL_PLANE_BASE_URL`): ese puente
+      # (`keycloak_admin_router`, set-password/enable-disable de usuarios) resultó ser código
+      # muerto desde specs/048 — la *puerta* JWKS de `/mcp` que esa spec retiró ya no consultaba
+      # para nada la cuenta que este cliente admin administraba, así que se eliminó el crate
+      # entero junto con estas variables (`KEYCLOAK_BASE_URL`/`KEYCLOAK_REALM`/
+      # `KEYCLOAK_ADMIN_CLIENT_ID`/`KEYCLOAK_ADMIN_CLIENT_SECRET`).
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET}
+      # NOTA: `MCP_AUTH_AUDIENCE` (presente en el antiguo `worker/docker-compose.yml` para el
+      # servicio `mcp-gateway`) se omite aquí a propósito — confirmado con `rg` que ya no hay
+      # ninguna referencia a esa variable en `mcp-gateway/` (el bootstrap DCR/JWKS de Keycloak
+      # para `/mcp` que la leía fue retirado por specs/048). No es una omisión especulativa.
+    volumes:
+      - control-plane-data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+# Sustituye al volumen `mcp-gateway-data` de antes (mismo SQLite de datos OAuth, misma idea,
+# renombrado para reflejar el nombre del único servicio).
+volumes:
+  control-plane-data:

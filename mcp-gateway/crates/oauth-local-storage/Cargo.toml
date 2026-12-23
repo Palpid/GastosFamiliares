@@ -1,0 +1,29 @@
+[package]
+name = "oauth-local-storage"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+# Dependencia normal, SIN features extra. Este crate implementa únicamente el trait `Storage`
+# (el "storage seam" de oauth-as, ver su store.rs) — con el set de features por defecto el
+# trait expone 20 métodos obligatorios (ninguno de `consent`/`par`/`client-assertion`/`dpop`,
+# que añadirían 9 métodos más). specs/048 T03c (rutas HTTP del AS, fuera de alcance de este
+# crate) decidirá qué features adicionales de oauth-as necesita (p.ej. `axum`,
+# `resource-metadata`, igual que el diseño ya validado en
+# /desarrollo2/pruebas/mcp-oauth-demo/Cargo.toml) — Cargo unifica features en todo el grafo de
+# dependencias, así que si ese binario activa una de las que añaden métodos al trait, este
+# `impl Storage` dejará de compilar hasta que se añadan aquí: es la señal en tiempo de
+# compilación que el propio crate documenta como deseada (store.rs: "la compilación con error
+# ES la funcionalidad").
+oauth-as = "=1.0.0"
+rusqlite = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+# `test-util` habilita `oauth_as::storage_conformance` (público tras ese feature, lib.rs:296-298)
+# — solo para los tests de este crate; el build normal (sin `cargo test`) nunca lo activa.
+oauth-as = { version = "=1.0.0", features = ["test-util"] }

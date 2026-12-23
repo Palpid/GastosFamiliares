@@ -1,0 +1,61 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/agent-channel",
+    "crates/control-plane-relay",
+    "crates/oauth-local-storage",
+    "bin/mcp-server",
+]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+authors = ["David Palazon"]
+license = "PolyForm-Noncommercial-1.0.0"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+anyhow = "1"
+dotenvy = "0.15"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+jsonwebtoken = { version = "10", features = ["rust_crypto"] }
+axum = "0.8"
+tower = "0.5"
+rmcp = { version = "1", features = ["server", "transport-streamable-http-server", "macros"] }
+schemars = "1"
+chrono = { version = "0.4", features = ["serde"] }
+base64 = "0.22"
+
+# specs/037-agent-mcp-server (research.md, Decisión 2) — MISMAS versiones que `agent/Cargo.toml`,
+# a propósito: `agent-channel` debe derivar bit a bit la misma clave de sesión que ya deriva el
+# agente (`agent/src/crypto/handshake.rs`/`payload.rs`) para poder interoperar.
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }
+hex = "0.4"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+uuid = { version = "1", features = ["v4"] }
+async-trait = "0.1"
+
+# specs/048-local-oauth21-mcp-activation (T03b) — misma versión que `agent/Cargo.toml` (mismo
+# patrón de persistencia local: SQLite embebido, sin dependencia del SQLite del sistema).
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# specs/048-local-oauth21-mcp-activation (T03b-routes) — parseo de URL/query para la validación de
+# redirect_uris de DCR y el target de retorno de `/login` (mismo patrón que
+# `/desarrollo2/pruebas/mcp-oauth-demo`, que ya depende de `url = "2"` para exactamente esto).
+url = "2"
+
+# specs/049-rust-control-plane-fusion (T05) — sirve el frontend estático (equivalente de
+# `worker/src/server/static.ts`) desde el binario fusionado. `0.6.x` es la serie compatible con
+# `axum = "0.8"`/hyper 1 ya usados en todo el workspace; solo se activa la feature `fs`
+# (`ServeDir`/`ServeFile`), sin `tower-http`'s demás middlewares (trace/cors/etc.), que no se
+# necesitan aquí.
+tower-http = { version = "0.6", features = ["fs"] }

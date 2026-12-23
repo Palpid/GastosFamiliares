@@ -1,0 +1,27 @@
+[package]
+name = "control-plane-relay"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+# specs/049-rust-control-plane-fusion (T03-T04): port of `worker/src/server/registry.ts`,
+# `worker/src/server/state.ts` and `worker/src/crypto.ts` (Node/TS) to Rust. Self-contained,
+# testable crate — not wired into `bin/mcp-server` yet (deferred to a later task in the same
+# ODD doc, once the design is validated end-to-end).
+
+[dependencies]
+axum = { workspace = true, features = ["ws"] }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+uuid = { workspace = true }
+hex = { workspace = true }
+ed25519-dalek = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+rand_core = { workspace = true }

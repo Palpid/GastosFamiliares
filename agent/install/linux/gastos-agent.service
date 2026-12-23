@@ -1,0 +1,21 @@
+[Unit]
+Description=GastosFamiliares - Agente remoto (specs/017-remote-local-agent)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# install-systemd.sh sustituye estos placeholders por los valores reales al instalar.
+ExecStart=__INSTALL_DIR__/__BINARY_NAME__ --control-plane __CONTROL_PLANE_URL__ --data-dir __DATA_DIR__
+Restart=on-failure
+RestartSec=5
+# El agente no necesita privilegios de root: aisla la ejecución en un usuario/grupo de servicio
+# dedicado, creado por install-systemd.sh, propietario único de __DATA_DIR__.
+User=gastos-agent
+Group=gastos-agent
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=__DATA_DIR__
+
+[Install]
+WantedBy=multi-user.target

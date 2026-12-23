@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gastos Familiares — Manual de Usuario</title>
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --bg-elevated: #ffffff;
+    --text: #1f2320;
+    --text-muted: #5b625d;
+    --border: #e2e4e0;
+    --accent: #2f6f4f;
+    --accent-soft: #e6f2ea;
+    --code-bg: #eef0ec;
+    --warn-bg: #fff4e5;
+    --warn-border: #f0b95e;
+    --danger: #b3372b;
+    --danger-bg: #fbeae8;
+    --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 2px 8px rgba(0,0,0,0.04);
+    --badge-pending-bg:#fdeecf; --badge-pending-fg:#a5650b;
+    --badge-valid-bg:#e1f3e6; --badge-valid-fg:#227a45;
+    --badge-invalid-bg:#fbe4e2; --badge-invalid-fg:#b3372b;
+    --badge-review-bg:#fff6cf; --badge-review-fg:#8a6d00;
+    --badge-dup-bg:#f1e8fb; --badge-dup-fg:#6b3fa0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181a;
+      --bg-elevated: #1e2124;
+      --text: #e7e9e6;
+      --text-muted: #a2a8a3;
+      --border: #33383a;
+      --accent: #6fce9c;
+      --accent-soft: #1c3327;
+      --code-bg: #26292b;
+      --warn-bg: #332a12;
+      --warn-border: #9a7222;
+      --danger: #f0897c;
+      --danger-bg: #3a2320;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 2px 8px rgba(0,0,0,0.3);
+      --badge-pending-bg:#3a2c10; --badge-pending-fg:#e3a94a;
+      --badge-valid-bg:#173523; --badge-valid-fg:#7bd39d;
+      --badge-invalid-bg:#3a2320; --badge-invalid-fg:#f0897c;
+      --badge-review-bg:#39330f; --badge-review-fg:#e6cf5a;
+      --badge-dup-bg:#2b2138; --badge-dup-fg:#c9a6f0;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #16181a; --bg-elevated: #1e2124; --text: #e7e9e6; --text-muted: #a2a8a3;
+    --border: #33383a; --accent: #6fce9c; --accent-soft: #1c3327; --code-bg: #26292b;
+    --warn-bg: #332a12; --warn-border: #9a7222; --danger: #f0897c; --danger-bg: #3a2320;
+    --badge-pending-bg:#3a2c10; --badge-pending-fg:#e3a94a;
+    --badge-valid-bg:#173523; --badge-valid-fg:#7bd39d;
+    --badge-invalid-bg:#3a2320; --badge-invalid-fg:#f0897c;
+    --badge-review-bg:#39330f; --badge-review-fg:#e6cf5a;
+    --badge-dup-bg:#2b2138; --badge-dup-fg:#c9a6f0;
+  }
+  :root[data-theme="light"] {
+    --bg: #f7f7f5; --bg-elevated: #ffffff; --text: #1f2320; --text-muted: #5b625d;
+    --border: #e2e4e0; --accent: #2f6f4f; --accent-soft: #e6f2ea; --code-bg: #eef0ec;
+    --warn-bg: #fff4e5; --warn-border: #f0b95e; --danger: #b3372b; --danger-bg: #fbeae8;
+    --badge-pending-bg:#fdeecf; --badge-pending-fg:#a5650b;
+    --badge-valid-bg:#e1f3e6; --badge-valid-fg:#227a45;
+    --badge-invalid-bg:#fbe4e2; --badge-invalid-fg:#b3372b;
+    --badge-review-bg:#fff6cf; --badge-review-fg:#8a6d00;
+    --badge-dup-bg:#f1e8fb; --badge-dup-fg:#6b3fa0;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.55;
+    font-size: 16px;
+  }
+  a { color: var(--accent); }
+
+  .layout {
+    display: flex;
+    max-width: 1180px;
+    margin: 0 auto;
+    align-items: flex-start;
+  }
+
+  nav.toc {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    width: 260px;
+    flex-shrink: 0;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 28px 18px;
+    border-right: 1px solid var(--border);
+  }
+  nav.toc .brand {
+    font-weight: 700;
+    font-size: 1.05rem;
+    margin-bottom: 4px;
+  }
+  nav.toc .brand small {
+    display: block;
+    font-weight: 400;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    margin-top: 2px;
+  }
+  nav.toc ol {
+    list-style: none;
+    padding: 0;
+    margin: 18px 0 0;
+    counter-reset: sec;
+  }
+  nav.toc > ol > li { counter-increment: sec; margin-bottom: 2px; }
+  nav.toc a {
+    display: block;
+    text-decoration: none;
+    color: var(--text);
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 0.88rem;
+  }
+  nav.toc > ol > li > a::before {
+    content: counter(sec) ". ";
+    color: var(--text-muted);
+  }
+  nav.toc a:hover { background: var(--accent-soft); }
+  nav.toc ol ol { margin: 0 0 4px 14px; }
+  nav.toc ol ol a { font-size: 0.82rem; color: var(--text-muted); padding: 4px 8px; }
+
+  main {
+    flex: 1;
+    min-width: 0;
+    padding: 40px 48px 120px;
+  }
+
+  header.hero {
+    margin-bottom: 40px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  header.hero h1 { margin: 0 0 6px; font-size: 2rem; }
+  header.hero p.tagline { color: var(--text-muted); margin: 0; font-size: 1.05rem; }
+  header.hero .meta { margin-top: 14px; font-size: 0.82rem; color: var(--text-muted); }
+
+  section { margin-bottom: 52px; scroll-margin-top: 20px; }
+  section > h2 {
+    font-size: 1.5rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+  }
+  h3 { font-size: 1.18rem; margin-top: 30px; scroll-margin-top: 20px; }
+  h4 { font-size: 1.02rem; margin-top: 20px; color: var(--text); }
+
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin-bottom: 4px; }
+
+  .card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin: 16px 0;
+    box-shadow: var(--shadow);
+  }
+
+  .callout {
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    font-size: 0.94rem;
+  }
+  .callout.tip { background: var(--accent-soft); border: 1px solid var(--accent); }
+  .callout.warn { background: var(--warn-bg); border: 1px solid var(--warn-border); }
+  .callout.danger { background: var(--danger-bg); border: 1px solid var(--danger); }
+  .callout strong.label { display: block; margin-bottom: 4px; }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 14px 0 20px;
+    font-size: 0.92rem;
+  }
+  caption { text-align: left; font-weight: 600; margin-bottom: 6px; }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: var(--code-bg); font-weight: 600; }
+  tr:nth-child(even) td { background: color-mix(in srgb, var(--bg-elevated) 96%, var(--text) 4%); }
+
+  code, kbd {
+    background: var(--code-bg);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.88em;
+  }
+  kbd { border: 1px solid var(--border); }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge.pending { background: var(--badge-pending-bg); color: var(--badge-pending-fg); }
+  .badge.valid   { background: var(--badge-valid-bg);   color: var(--badge-valid-fg); }
+  .badge.invalid { background: var(--badge-invalid-bg); color: var(--badge-invalid-fg); }
+  .badge.review  { background: var(--badge-review-bg);  color: var(--badge-review-fg); }
+  .badge.dup     { background: var(--badge-dup-bg);     color: var(--badge-dup-fg); }
+
+  .breadcrumb-mock {
+    font-family: ui-monospace, monospace;
+    font-size: 0.85rem;
+    background: var(--code-bg);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin: 14px 0;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 720px) {
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+
+  .steps { counter-reset: step; list-style: none; padding-left: 0; }
+  .steps li {
+    counter-increment: step;
+    position: relative;
+    padding-left: 40px;
+    margin-bottom: 14px;
+  }
+  .steps li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0; top: 0;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .top-link { font-size: 0.78rem; }
+
+  footer.page-footer {
+    margin-top: 60px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+  }
+
+  .menu-btn {
+    display: none;
+    position: fixed;
+    top: 14px; left: 14px;
+    z-index: 50;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    width: 40px; height: 40px;
+    font-size: 1.1rem;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+
+  @media (max-width: 900px) {
+    .layout { display: block; }
+    nav.toc {
+      position: fixed;
+      left: 0; top: 0; bottom: 0;
+      background: var(--bg);
+      z-index: 40;
+      transform: translateX(-105%);
+      transition: transform .2s ease;
+      width: 78vw;
+      max-width: 300px;
+      box-shadow: var(--shadow);
+    }
+    nav.toc.open { transform: translateX(0); }
+    main { padding: 70px 20px 100px; }
+    .menu-btn { display: block; }
+  }
+</style>
+</head>
+<body>
+
+<button class="menu-btn" id="menuBtn" aria-label="Abrir índice">☰</button>
+
+<div class="layout">
+  <nav class="toc" id="toc">
+    <div class="brand">🧾 Gastos Familiares<small>Manual de usuario</small></div>
+    <ol>
+      <li><a href="#introduccion">Introducción</a></li>
+      <li><a href="#primeros-pasos">Primeros pasos</a>
+        <ol>
+          <li><a href="#acceso-backoffice">Acceder al backoffice</a></li>
+          <li><a href="#usuarios-seed">Usuarios y datos de ejemplo</a></li>
+        </ol>
+      </li>
+      <li><a href="#telegram">Captura por Telegram</a>
+        <ol>
+          <li><a href="#telegram-vincular">Vincular tu usuario</a></li>
+          <li><a href="#telegram-flujo">Enviar y validar un ticket</a></li>
+          <li><a href="#telegram-errores">Mensajes y errores del bot</a></li>
+        </ol>
+      </li>
+      <li><a href="#dashboard">Dashboard</a></li>
+      <li><a href="#tickets">Gestión de tickets</a>
+        <ol>
+          <li><a href="#tickets-listado">Listado y filtros</a></li>
+          <li><a href="#tickets-manual">Registrar un gasto manual</a></li>
+          <li><a href="#tickets-detalle">Detalle y edición de un ticket</a></li>
+          <li><a href="#tickets-repartos">Repartos: gasto y aportación</a></li>
+        </ol>
+      </li>
+      <li><a href="#catalogos">Catálogos</a>
+        <ol>
+          <li><a href="#cat-genericos">Artículos genéricos</a></li>
+          <li><a href="#cat-categorias">Categorías</a></li>
+          <li><a href="#cat-proveedores">Proveedores y locales</a></li>
+        </ol>
+      </li>
+      <li><a href="#bancos">Bancos e importación de extractos</a>
+        <ol>
+          <li><a href="#bancos-alta">Bancos y cuentas</a></li>
+          <li><a href="#bancos-importar">Importar un extracto</a></li>
+          <li><a href="#bancos-revisar">Revisar e importar movimientos</a></li>
+        </ol>
+      </li>
+      <li><a href="#informes">Informes</a></li>
+      <li><a href="#configuracion">Configuración</a>
+        <ol>
+          <li><a href="#config-miembros">Miembros familiares</a></li>
+          <li><a href="#config-periodicos">Gastos periódicos</a></li>
+          <li><a href="#config-telegram">Telegram bot</a></li>
+          <li><a href="#config-ajustes">Ajustes generales (IA)</a></li>
+          <li><a href="#config-backups">Copias de seguridad</a></li>
+        </ol>
+      </li>
+      <li><a href="#estados">Glosario de estados</a></li>
+      <li><a href="#faq">Preguntas frecuentes</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+    <header class="hero">
+      <h1>Gastos Familiares</h1>
+      <p class="tagline">Manual de usuario del backoffice web y del bot de Telegram</p>
+      <div class="meta">Documento de uso funcional — describe la aplicación tal como funciona actualmente, no un diseño teórico.</div>
+    </header>
+
+    <section id="introduccion">
+      <h2>1. Introducción</h2>
+      <p>
+        Gastos Familiares es una aplicación privada de uso doméstico para registrar, clasificar y analizar los
+        gastos de la familia a partir del <strong>detalle real de los tickets de compra</strong>. La forma más
+        rápida de registrar un gasto es fotografiar el ticket y enviarlo por <strong>Telegram</strong>: un
+        servicio de inteligencia artificial (visión por computador) lee la foto, extrae el proveedor, la fecha,
+        el total y cada línea de producto, y te devuelve un resumen para confirmar en segundos.
+      </p>
+      <p>
+        El <strong>backoffice web</strong> (al que se accede desde un navegador) es donde se revisan y corrigen
+        los tickets, se organizan los catálogos de productos y proveedores, se reparte el gasto entre los
+        miembros de la familia, se consultan informes y se configura la aplicación.
+      </p>
+      <div class="callout tip">
+        <strong class="label">Dos conceptos que conviene tener claros desde el principio</strong>
+        <strong>Gasto</strong> = quién <em>consume</em> lo comprado. <strong>Aportación</strong> = quién
+        <em>paga</em> económicamente. Son repartos independientes: puede que compres tú (aportación 100% tuya)
+        pero el gasto se reparta entre varios miembros porque el consumo es compartido.
+      </div>
+    </section>
+
+    <section id="primeros-pasos">
+      <h2>2. Primeros pasos</h2>
+
+      <h3 id="acceso-backoffice">2.1 Acceder al backoffice</h3>
+      <p>
+        Abre la URL de la aplicación en tu navegador (por defecto <code>http://localhost:5000</code> si la app
+        corre como servicio, o el puerto que te haya indicado quien la instaló). Verás la pantalla de
+        <strong>inicio de sesión</strong>: introduce tu <strong>usuario</strong> y <strong>contraseña</strong> y
+        pulsa <strong>Entrar</strong>. Si los datos son correctos, entras directamente al Dashboard.
+      </p>
+      <p>No hay opción de "recuperar contraseña" ni de autorregistro: los usuarios los da de alta el administrador desde <a href="#config-miembros">Configuración → Miembros familiares</a>.</p>
+
+      <h3 id="usuarios-seed">2.2 Usuarios y datos de ejemplo</h3>
+      <p>En una instalación nueva, la aplicación crea automáticamente un usuario administrador y algunos datos de ejemplo la primera vez que arranca (solo si la base de datos está vacía):</p>
+      <table>
+        <caption>Usuario administrador por defecto</caption>
+        <tr><th>Campo</th><th>Valor</th></tr>
+        <tr><td>Usuario</td><td><code>admin</code></td></tr>
+        <tr><td>Contraseña</td><td><code>admin123</code> (cámbiala tras el primer acceso, desde tu ficha en Miembros)</td></tr>
+      </table>
+      <p>También se cargan como ejemplo miembros familiares, categorías de gasto (Alimentación, Hogar, Transporte, Salud, Ocio, Educación, Ropa, Higiene, Mascotas, Otros), proveedores habituales (Mercadona, Consum, Carrefour, Lidl, Dia, Aldi) y algunos artículos genéricos. Todo esto es punto de partida: edítalo, amplíalo o desactívalo libremente desde <a href="#catalogos">Catálogos</a> y <a href="#configuracion">Configuración</a>.</p>
+    </section>
+
+    <section id="telegram">
+      <h2>3. Captura de tickets por Telegram</h2>
+      <p>Telegram es la vía pensada para el día a día: sacar una foto al ticket nada más pagar y enviarla al bot de la familia.</p>
+
+      <h3 id="telegram-vincular">3.1 Vincular tu usuario de Telegram</h3>
+      <p>
+        El bot solo responde a identificadores de Telegram autorizados. Para poder usarlo, un administrador debe
+        asociar tu <strong>Telegram ID</strong> a tu ficha de miembro desde
+        <a href="#config-miembros">Configuración → Miembros familiares</a>. Si escribes al bot sin estar
+        vinculado, responderá <em>"⛔ No estás autorizado para usar este bot. Contacta con el administrador."</em>
+      </p>
+
+      <h3 id="telegram-flujo">3.2 Enviar y validar un ticket</h3>
+      <ol class="steps">
+        <li><strong>Haz una foto</strong> del ticket (procura que se lea bien: buena luz, sin dobleces) y envíala al bot como imagen.</li>
+        <li>El bot confirma la recepción al instante: <em>"✅ Ticket recibido y registrado, [tu nombre]. Procesando..."</em> El procesamiento con IA ocurre en segundo plano, no hace falta esperar con el chat abierto.</li>
+        <li>
+          Cuando termina, el bot envía un <strong>resumen</strong> con el comercio, la fecha, el número de ticket,
+          cada línea de producto (con cantidad, precio y unidad si aplica), el total y el nivel de confianza de la
+          lectura. Si detecta que podría ser un ticket repetido, añade un aviso: <em>"⚠️ Posible duplicado detectado"</em>.
+        </li>
+        <li>
+          Debajo del resumen aparecen tres botones — decide qué hacer con un toque:
+          <ul>
+            <li><span class="badge valid">✅ Confirmar</span> — el ticket pasa a <strong>Validado</strong> y ya cuenta en los informes.</li>
+            <li><span class="badge invalid">❌ Rechazar</span> — el ticket pasa a <strong>Rechazado</strong> (por ejemplo, si la lectura salió mal o no era un ticket válido).</li>
+            <li><span class="badge review">🔄 Revisar</span> — el ticket queda marcado <strong>A revisar</strong> y aparece en la cola de pendientes del backoffice (útil si algo no se leyó bien y prefieres corregirlo desde el ordenador).</li>
+          </ul>
+        </li>
+      </ol>
+      <div class="callout tip">
+        <strong class="label">¿Y si me equivoco al pulsar un botón, o el ticket necesita correcciones?</strong>
+        No pasa nada: cualquier ticket (esté en el estado que esté) se puede reabrir y corregir desde
+        <a href="#tickets-detalle">Tickets → detalle del ticket</a> en el backoffice — cabecera, líneas, productos
+        y repartos son totalmente editables ahí.
+      </div>
+
+      <h3 id="telegram-errores">3.3 Otros mensajes del bot</h3>
+      <table>
+        <tr><th>Situación</th><th>Mensaje del bot</th></tr>
+        <tr><td>Escribes texto en vez de enviar una foto</td><td>"📸 Envía una foto de tu ticket para registrarla."</td></tr>
+        <tr><td>Usuario no vinculado a ningún miembro</td><td>"⛔ No estás autorizado para usar este bot. Contacta con el administrador."</td></tr>
+        <tr><td>Fallo al descargar la imagen</td><td>"❌ No se pudo descargar la imagen. Intenta de nuevo."</td></tr>
+        <tr><td>La IA no pudo procesar el ticket</td><td>"❌ Error al procesar el ticket: [detalle]"</td></tr>
+      </table>
+      <div class="callout warn">
+        <strong class="label">Nota</strong>
+        Actualmente el bot solo admite registrar gastos <strong>enviando la foto de un ticket</strong>. Para
+        registrar un gasto sin ticket físico (efectivo, un servicio, etc.) usa
+        <a href="#tickets-manual">"Nuevo gasto manual"</a> desde el backoffice web.
+      </div>
+    </section>
+
+    <section id="dashboard">
+      <h2>4. Dashboard</h2>
+      <p>
+        Es la pantalla de inicio tras acceder. Arriba tiene un <strong>selector de periodo</strong> (por defecto
+        el mes en curso) que recarga todos los widgets al cambiarlo, y un botón <strong>"Personalizar"</strong>
+        que activa el modo edición.
+      </p>
+      <table>
+        <caption>Widgets disponibles</caption>
+        <tr><th>Widget</th><th>Qué muestra</th></tr>
+        <tr><td>Gasto del periodo</td><td>KPI con el importe total y variación (↑/↓) respecto al periodo anterior.</td></tr>
+        <tr><td>Pendientes de revisión</td><td>Nº de tickets pendientes; si hay alguno, es clicable y te lleva directo al listado filtrado.</td></tr>
+        <tr><td>Categorías activas</td><td>Nº de categorías con gasto registrado en el periodo.</td></tr>
+        <tr><td>Productos distintos</td><td>Nº de productos distintos comprados en el periodo.</td></tr>
+        <tr><td>Tickets Pendientes</td><td>Lista de hasta 5 tickets pendientes (proveedor, fecha, importe); enlace "Ver todos →".</td></tr>
+        <tr><td>Por Categoría</td><td>Gráfico de dona con el gasto repartido por categoría.</td></tr>
+        <tr><td>Aportación vs Gasto</td><td>Por cada miembro, comparación entre lo que gasta (consume) y lo que aporta (paga), con el saldo neto en verde/rojo.</td></tr>
+        <tr><td>Evolución Temporal</td><td>Gráfico de líneas con el gasto día a día del periodo.</td></tr>
+        <tr><td>Top Productos</td><td>Ranking de hasta 10 productos más comprados, con cantidad e importe.</td></tr>
+      </table>
+      <p>
+        En modo edición puedes <strong>arrastrar</strong> los widgets para reordenarlos y ocultarlos con el icono
+        de ojo; al salir del modo edición los cambios se guardan automáticamente en tu navegador (persisten entre
+        sesiones). El botón <strong>"Restablecer"</strong> vuelve a la disposición original.
+      </p>
+    </section>
+
+    <section id="tickets">
+      <h2>5. Gestión de tickets</h2>
+
+      <h3 id="tickets-listado">5.1 Listado y filtros</h3>
+      <p>El menú <strong>Tickets</strong> tiene tres accesos directos que abren el mismo listado con un filtro distinto ya activado:</p>
+      <ul>
+        <li><strong>Todos</strong> — todos los tickets registrados.</li>
+        <li><strong>Pendientes</strong> — solo los que están en estado Pendiente o A revisar.</li>
+        <li><strong>Gastos manuales</strong> — solo los introducidos a mano desde el backoffice.</li>
+      </ul>
+      <p>El panel de filtros (colapsable) permite combinar:</p>
+      <ul>
+        <li><strong>Búsqueda libre</strong> por proveedor, número de ticket o descripción.</li>
+        <li><strong>Rango de fechas</strong> (desde / hasta).</li>
+        <li><strong>Proveedor</strong>, <strong>Categoría</strong> y <strong>Miembro</strong> (quién lo registró), cada uno con desplegable.</li>
+        <li><strong>Estado</strong>: selección múltiple con casillas, una por cada estado (ver <a href="#estados">Glosario de estados</a>).</li>
+      </ul>
+      <p>El botón <strong>"Limpiar filtros"</strong> los resetea todos de golpe. La tabla muestra 20 tickets por página, con fecha, proveedor/local, número, total, miembro, método de entrada (Telegram / Web / Manual) y estado; cada fila abre el detalle al pulsarla.</p>
+
+      <h3 id="tickets-manual">5.2 Registrar un gasto manual</h3>
+      <p>Desde cualquier vista de Tickets, el botón <strong>"Nuevo gasto manual"</strong> abre un panel lateral con este formulario:</p>
+      <table>
+        <tr><th>Campo</th><th>Obligatorio</th></tr>
+        <tr><td>Importe</td><td>Sí</td></tr>
+        <tr><td>Fecha</td><td>Sí</td></tr>
+        <tr><td>Descripción</td><td>No</td></tr>
+        <tr><td>Proveedor</td><td>No</td></tr>
+        <tr><td>Categoría</td><td>No</td></tr>
+        <tr><td>Miembro registrador</td><td>Sí</td></tr>
+      </table>
+      <p>Al guardar, el gasto aparece inmediatamente en el listado marcado como entrada "Manual".</p>
+
+      <h3 id="tickets-detalle">5.3 Detalle y edición de un ticket</h3>
+      <div class="breadcrumb-mock">Tickets → [Proveedor] → [Fecha]        [← anterior]  [siguiente →]</div>
+      <p>
+        A la izquierda se ve la <strong>imagen original</strong> del ticket recibida por Telegram (con botones
+        para descargarla o ampliarla) — o, si el gasto es manual y no hay foto, un recibo reconstruido con los
+        datos introducidos. Si el ticket vino con lectura por IA, aparece también una barra con el
+        <strong>% de confianza</strong> de la lectura.
+      </p>
+      <p>A la derecha, de arriba a abajo:</p>
+      <ul>
+        <li>
+          <strong>Cabecera</strong> — proveedor (autodetectado por la IA, editable en un desplegable con
+          búsqueda), local, fecha, número de ticket, cajero/mesa, base imponible, IVA y total. El campo
+          "Registrado por" es de solo lectura.
+        </li>
+        <li>
+          <strong>Líneas del ticket</strong> — tabla tipo albarán con el texto tal cual lo leyó la IA, el
+          artículo específico y su artículo genérico asociado (con un combobox que busca mientras escribes y
+          permite <strong>crear uno nuevo al vuelo</strong> si no existe), categoría, cantidad, unidad, precio
+          unitario, total de la línea e IVA. Un punto de color (verde/ámbar/rojo) indica la confianza de lectura
+          de cada línea. Botón <strong>"Añadir línea"</strong> para meter productos a mano y papelera para borrar
+          una línea.
+        </li>
+      </ul>
+      <div class="callout tip">
+        <strong class="label">Normalizar productos</strong>
+        Cuando eliges (o creas) el artículo genérico de una línea, la aplicación recuerda esa asociación: la
+        próxima vez que el mismo texto aparezca en un ticket de ese comercio, se asignará automáticamente. Así el
+        catálogo de <a href="#cat-genericos">artículos genéricos</a> se enriquece solo con el uso diario.
+      </div>
+      <p>
+        Los botones de la cabecera cambian según el estado actual del ticket: desde <span class="badge pending">Pendiente</span>
+        puedes <strong>Validar</strong>, <strong>Rechazar</strong> o <strong>Revisar</strong>; desde
+        <span class="badge review">A revisar</span> puedes Validar o Rechazar; desde <span class="badge valid">Validado</span>
+        solo puedes pasarlo a revisión; un ticket <span class="badge invalid">Rechazado</span> no admite más
+        cambios de estado. El botón <strong>"Guardar"</strong> aplica los cambios de cabecera, líneas y repartos —
+        no hay autoguardado, recuerda pulsarlo. <strong>"Eliminar"</strong> borra el ticket por completo (pide
+        confirmación). Las flechas <strong>← / →</strong> de la cabecera navegan al ticket anterior/siguiente
+        dentro de la misma lista filtrada de la que viniste.
+      </p>
+
+      <h3 id="tickets-repartos">5.4 Repartos: gasto y aportación</h3>
+      <p>Sección colapsable al final del detalle, con un resumen tipo <em>"Gasto: Ana 50% · Luis 50% · Aportación: Ana 100%"</em> en la cabecera. Al expandirla verás dos bloques independientes, uno junto al otro:</p>
+      <div class="grid-2">
+        <div class="card">
+          <strong>GASTO</strong> — quién consume / asume<br>
+          Reparto entre miembros, en % o en €.
+        </div>
+        <div class="card">
+          <strong>APORTACIÓN</strong> — quién paga / aporta<br>
+          Reparto entre miembros, en % o en €.
+        </div>
+      </div>
+      <p>
+        Un interruptor <strong>%/€</strong> permite trabajar por porcentaje o por importe absoluto en cada bloque;
+        la aplicación valida en tiempo real que la suma cuadre con el total del ticket. Por defecto, si el ticket
+        viene de Telegram, la aportación se asigna 100% a quien lo registró y el gasto se reparte a partes
+        iguales entre los miembros activos — ajusta lo que necesites y pulsa <strong>Guardar</strong>.
+      </p>
+    </section>
+
+    <section id="catalogos">
+      <h2>6. Catálogos</h2>
+      <p>Tres pestañas dentro de la misma pantalla <strong>Catálogos</strong>.</p>
+
+      <h3 id="cat-genericos">6.1 Artículos genéricos</h3>
+      <p>
+        Listado buscable de productos "normalizados" (p. ej. "Leche entera" agrupa todas las variantes de marca
+        que aparecen en los tickets). Columnas: nombre, categoría, número de equivalencias asociadas y origen
+        (Predefinido / Sugerido por IA / Manual). Al abrir un artículo puedes editar su nombre, categoría,
+        activarlo/desactivarlo y gestionar su lista de <strong>equivalencias</strong> — los textos específicos
+        (tal como aparecen en los tickets) que se reconocen automáticamente como ese genérico.
+      </p>
+
+      <h3 id="cat-categorias">6.2 Categorías</h3>
+      <p>
+        Vista en tarjetas agrupadas por categoría raíz, con sus subcategorías anidadas. Cada categoría tiene
+        nombre, una categoría padre opcional (para crear jerarquías) y estado activo/inactivo. Puedes crear una
+        categoría raíz nueva o una subcategoría directamente desde la tarjeta de su padre con
+        <strong>"+ Subcategoría"</strong>.
+      </p>
+
+      <h3 id="cat-proveedores">6.3 Proveedores y locales</h3>
+      <p>
+        Tarjetas por proveedor comercial (p. ej. "Mercadona") con sus locales/tiendas físicas asociados. El
+        proveedor tiene nombre, tipo (texto libre: Supermercado, Farmacia...) y <strong>alias</strong> — nombres
+        alternativos separados por coma que ayudan a reconocer variantes del nombre leídas en los tickets (p. ej.
+        "Mercadona S.A." / "MERCADONA"). Cada local tiene nombre, dirección, ciudad y tipo, y se gestiona
+        independientemente con <strong>"+ Local"</strong> desde la ficha del proveedor.
+      </p>
+    </section>
+
+    <section id="bancos">
+      <h2>7. Bancos e importación de extractos</h2>
+      <p>Este módulo permite importar movimientos bancarios en bloque a partir de un extracto en CSV, en vez de registrar cada gasto uno a uno.</p>
+
+      <h3 id="bancos-alta">7.1 Bancos y cuentas</h3>
+      <p>Dos pestañas en la pantalla <strong>Bancos</strong>:</p>
+      <ul>
+        <li>
+          <strong>Bancos</strong> — nombre, código SWIFT/BIC y estado. La parte importante de la ficha de un
+          banco es <strong>"Aprender formato de extracto"</strong>: se sube un CSV de ejemplo de ese banco y la
+          IA analiza su estructura (columnas, delimitador, formato de fechas) para poder interpretar futuros
+          extractos automáticamente. Sin este paso no se pueden importar extractos de ese banco — la ficha avisa
+          con "⚠ Sin formato — las importaciones no funcionarán".
+        </li>
+        <li>
+          <strong>Cuentas</strong> — banco al que pertenece, número de cuenta (IBAN), alias, moneda (EUR/USD/GBP)
+          y los <strong>miembros asociados</strong> a esa cuenta (quiénes la comparten), mediante una lista de
+          casillas de los miembros activos.
+        </li>
+      </ul>
+
+      <h3 id="bancos-importar">7.2 Importar un extracto</h3>
+      <ol class="steps">
+        <li>Ve a <strong>Bancos → Revisar importación</strong> y pulsa nueva importación.</li>
+        <li>Elige el <strong>Banco</strong>, luego la <strong>Cuenta</strong> (se filtra según el banco elegido) y el <strong>archivo CSV</strong> del extracto.</li>
+        <li>Al confirmar, la IA interpreta el archivo con el formato aprendido para ese banco y genera la importación; se te lleva automáticamente a la pantalla de revisión.</li>
+      </ol>
+      <p>El listado de importaciones muestra archivo, banco, cuenta, fecha, nº de registros y estado (Pendiente, Procesando, Procesado, Fallido, Revisado, Importado). Una importación solo se puede borrar si está Pendiente, Fallida o Procesada.</p>
+
+      <h3 id="bancos-revisar">7.3 Revisar e importar movimientos</h3>
+      <p>
+        La pantalla de revisión muestra una barra resumen (total de registros, duplicados detectados,
+        seleccionados e importe seleccionado) y una tabla con cada movimiento: fecha, descripción, importe, saldo
+        y estado. Los movimientos que el sistema reconoce como <span class="badge dup">posible duplicado</span>
+        (ya existentes) se marcan con un aviso; el resto de movimientos pendientes se preseleccionan
+        automáticamente.
+      </p>
+      <p>Puedes ajustar la selección con <strong>"Seleccionar todos"</strong>, <strong>"Sin duplicados"</strong> (quita de la selección los marcados como duplicado) o <strong>"Deseleccionar"</strong>. Al pulsar <strong>"Confirmar importación (N)"</strong>:</p>
+      <ul>
+        <li>Los movimientos seleccionados se convierten en tickets/gastos reales, listos para clasificar como cualquier otro.</li>
+        <li>Los pendientes que dejaste sin marcar quedan como <strong>rechazados</strong>.</li>
+        <li>Los duplicados no seleccionados se omiten sin crear nada.</li>
+      </ul>
+      <p>Al terminar verás un resumen (tickets creados, duplicados omitidos, rechazados) y volverás a la sección de Bancos.</p>
+    </section>
+
+    <section id="informes">
+      <h2>8. Informes</h2>
+      <p>Todos los informes comparten el mismo patrón: un selector de periodo (por defecto el mes actual), un gráfico, una tabla de datos detallada debajo, y un botón <strong>"Exportar CSV"</strong> para descargar exactamente lo que estás viendo.</p>
+      <table>
+        <tr><th>Informe</th><th>Para qué sirve</th></tr>
+        <tr><td>Aportación vs Gasto</td><td>Compara lo que cada miembro aporta económicamente frente a lo que consume — detecta desequilibrios en el reparto familiar.</td></tr>
+        <tr><td>Evolución Temporal</td><td>Cómo evoluciona el gasto mes a mes dentro del periodo elegido.</td></tr>
+        <tr><td>Top Productos</td><td>Los productos más comprados, por cantidad e importe.</td></tr>
+        <tr><td>Top Categorías</td><td>Distribución del gasto por categoría.</td></tr>
+        <tr><td>Consumo por Artículo</td><td>Evolución mensual del consumo de un artículo genérico concreto — útil para ver tendencias de un producto en particular.</td></tr>
+      </table>
+    </section>
+
+    <section id="configuracion">
+      <h2>9. Configuración</h2>
+      <p>Cinco pestañas, normalmente solo accesibles para el usuario Administrador.</p>
+
+      <h3 id="config-miembros">9.1 Miembros familiares</h3>
+      <p>Alta de cada persona de la familia con: nombre, tipo (Adulto / Niño), nombre de usuario y contraseña para entrar al backoffice, rol (Administrador / Solo lectura), Telegram ID (para vincular con el bot), ingresos mensuales declarados (usados en los informes de aportación) y permisos. Se pueden activar/desactivar miembros sin borrarlos.</p>
+
+      <h3 id="config-periodicos">9.2 Gastos periódicos</h3>
+      <p>Gastos recurrentes (alquiler, suscripciones, suministros...) definidos con nombre, descripción, importe, periodicidad (Semanal/Mensual/Trimestral/Anual), próxima fecha, categoría y estado activo. Incluye dos editores de reparto por miembro — uno para el <strong>reparto del gasto</strong> y otro para el <strong>reparto de la aportación</strong> — igual que en el detalle de un ticket. Cada vez que toca generarse, la instancia aparece en el listado de Tickets como pendiente de confirmar, nunca se crea sola sin que la confirmes.</p>
+
+      <h3 id="config-telegram">9.3 Telegram bot</h3>
+      <p>Un único campo: el <strong>token del bot</strong> obtenido al crearlo con <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> en Telegram. Los usuarios autorizados a usarlo no se configuran aquí, sino en la ficha de cada miembro (ver 9.1).</p>
+
+      <h3 id="config-ajustes">9.4 Ajustes generales</h3>
+      <p>Agrupa la configuración de infraestructura:</p>
+      <ul>
+        <li><strong>Vision IA</strong> — proveedor de IA usado para leer las fotos de tickets (OCR): elige proveedor de un catálogo, indica la API key, el modelo (autocompletado según el proveedor, o vacío para usar el de por defecto) y la URL base. Botón "Probar conexión" para verificarlo antes de guardar.</li>
+        <li><strong>IA de extractos bancarios</strong> — mismo patrón que el anterior, pero para el servicio que interpreta los CSV de extractos bancarios.</li>
+        <li><strong>Almacenamiento</strong> — ruta del servidor donde se guardan las fotos de los tickets.</li>
+      </ul>
+      <div class="callout tip">
+        <strong class="label">Añadir un proveedor de IA nuevo</strong>
+        Normalmente no hace falta tocar código: el catálogo de proveedores admite cualquier servicio compatible
+        con la API de OpenAI (Groq, GLM-4V, OpenAI, OpenRouter, Azure, Ollama...). Consulta con quien mantiene la
+        instalación si necesitas añadir uno al catálogo.
+      </div>
+
+      <h3 id="config-backups">9.5 Copias de seguridad</h3>
+      <ul>
+        <li><strong>Programación</strong> — activar/desactivar backups automáticos, expresión cron de la programación (por defecto diaria a las 3:00), carpeta de destino y días de retención.</li>
+        <li><strong>Canal de Telegram para backups</strong> — ID del chat/canal (numérico, ej. <code>-1001234567890</code> para un canal/supergrupo) donde subir una copia de cada backup. Si se deja vacío, la subida a Telegram queda desactivada y solo se guarda en local. Aplica tanto a los backups programados como al botón manual.</li>
+        <li><strong>Copia manual</strong> — botón "Crear copia de seguridad ahora", con indicador de la fecha y resultado (correcto/fallido) de la última copia.</li>
+        <li><strong>Copias disponibles</strong> — listado con fecha, archivo y tamaño de cada copia, y un botón <strong>"Restaurar"</strong> por cada una.</li>
+      </ul>
+      <div class="callout tip">
+        <strong class="label">Recuperar un backup desde Telegram</strong>
+        Si necesitas recuperar una copia que ya no está en el servidor (por ejemplo, tras perder el disco), reenvía
+        o envía el archivo <code>backup_*.zip</code> al bot desde el mismo chat/canal. El bot lo descarga a la
+        carpeta de copias configurada y aparece en el listado de "Copias disponibles" — restaurarlo sigue
+        requiriendo pulsar "Restaurar" y confirmar, nunca ocurre automáticamente por recibir el archivo.
+      </div>
+      <div class="callout danger">
+        <strong class="label">Restaurar una copia es destructivo</strong>
+        Reemplaza <strong>todos</strong> los datos actuales por los de esa copia de seguridad. La aplicación pide
+        una confirmación explícita antes de hacerlo — asegúrate de que es lo que quieres antes de confirmar.
+      </div>
+    </section>
+
+    <section id="estados">
+      <h2>10. Glosario de estados</h2>
+      <h4>Estado de validación de un ticket</h4>
+      <table>
+        <tr><th>Estado</th><th>Significado</th></tr>
+        <tr><td><span class="badge pending">Pendiente</span></td><td>Recién creado (por Telegram o manual), aún sin revisar. No cuenta en los informes hasta validarse.</td></tr>
+        <tr><td><span class="badge valid">Validado</span></td><td>Revisado y confirmado. Cuenta en todos los informes.</td></tr>
+        <tr><td><span class="badge invalid">Rechazado</span></td><td>Descartado (lectura errónea, no era un gasto real, etc.). No cuenta en los informes.</td></tr>
+        <tr><td><span class="badge review">A revisar</span></td><td>Marcado explícitamente para corregirlo con calma en el backoffice antes de decidir si se valida o se rechaza.</td></tr>
+      </table>
+      <h4>Estado de una importación bancaria</h4>
+      <table>
+        <tr><th>Estado</th><th>Significado</th></tr>
+        <tr><td>Pendiente</td><td>Importación creada, aún no procesada por la IA.</td></tr>
+        <tr><td>Procesando</td><td>La IA está interpretando el CSV en este momento.</td></tr>
+        <tr><td>Procesado</td><td>Interpretación completada — lista para su revisión.</td></tr>
+        <tr><td>Fallido</td><td>La IA no pudo interpretar el archivo.</td></tr>
+        <tr><td>Revisado</td><td>Ya se ha pasado por la pantalla de revisión.</td></tr>
+        <tr><td>Importado</td><td>Los movimientos seleccionados ya se convirtieron en tickets.</td></tr>
+      </table>
+      <h4>Estado de un movimiento dentro de una importación</h4>
+      <table>
+        <tr><th>Estado</th><th>Significado</th></tr>
+        <tr><td>Pendiente</td><td>Aún sin decidir si se importa.</td></tr>
+        <tr><td><span class="badge dup">Duplicado</span></td><td>El sistema detectó que ya existe un movimiento equivalente.</td></tr>
+        <tr><td>Importado</td><td>Convertido en ticket/gasto tras confirmar la importación.</td></tr>
+        <tr><td>Rechazado</td><td>Dejado fuera al confirmar la importación.</td></tr>
+      </table>
+    </section>
+
+    <section id="faq">
+      <h2>11. Preguntas frecuentes</h2>
+
+      <h4>¿Puedo registrar un gasto por Telegram sin foto de ticket?</h4>
+      <p>Actualmente no: el bot solo procesa fotos de tickets. Para gastos sin ticket (efectivo, servicios) usa <a href="#tickets-manual">"Nuevo gasto manual"</a> en el backoffice web.</p>
+
+      <h4>Envié una foto y el bot no contesta, ¿qué hago?</h4>
+      <p>El procesamiento es asíncrono y puede tardar unos segundos; si pasa mucho tiempo sin respuesta, revisa que tu Telegram ID esté vinculado a tu ficha de miembro (<a href="#config-miembros">Configuración → Miembros</a>) y que el token del bot esté configurado correctamente (<a href="#config-telegram">Configuración → Telegram bot</a>).</p>
+
+      <h4>¿Los menores de edad pueden usar la aplicación?</h4>
+      <p>Sí: se dan de alta como miembro de tipo "Niño" con su propio Telegram ID si van a enviar tickets, y con los permisos que decida el administrador (por ejemplo, solo lectura en el backoffice).</p>
+
+      <h4>Un producto se detecta mal en varios tickets del mismo comercio, ¿cómo lo corrijo de forma permanente?</h4>
+      <p>Corrige la línea una vez asignándole el artículo específico y genérico correctos — la equivalencia se guarda automáticamente y se aplicará sola la próxima vez que aparezca el mismo texto en ese comercio (ver <a href="#cat-genericos">Catálogos → Artículos genéricos</a>).</p>
+
+      <h4>¿Qué pasa si valido un ticket por error?</h4>
+      <p>Puedes reabrirlo en cualquier momento desde su ficha en <a href="#tickets-detalle">Tickets</a> y cambiar su estado o corregir sus datos; los cambios se reflejan de inmediato en los informes.</p>
+
+      <h4>Configuré el canal de Telegram para backups pero no sube nada, ¿qué reviso?</h4>
+      <p>Por este orden:</p>
+      <ol>
+        <li>Que el ID de canal guardado en <a href="#config-backups">Configuración → Copias de seguridad</a> sea un número válido — un error típico es escribirlo con un guion de más (<code>--1001234567890</code> en vez de <code>-1001234567890</code>). Al guardar, la aplicación ahora avisa si el formato no es un número.</li>
+        <li>Que el bot esté <strong>añadido al canal como administrador</strong>, no solo como miembro — sin permisos de admin, Telegram rechaza la subida con "chat not found" aunque el ID sea correcto.</li>
+        <li>La copia local siempre se crea igualmente aunque falle la subida a Telegram — un fallo de Telegram nunca hace fallar el backup en sí, solo queda sin subir.</li>
+      </ol>
+
+      <h4>¿Se sube a Telegram tanto el backup manual como el programado?</h4>
+      <p>Sí, los dos — la subida está ligada a la creación del backup en sí (se aplique el botón manual o el cron), no es un paso aparte que dependa de cuál de los dos lo dispare.</p>
+    </section>
+
+    <footer class="page-footer">
+      Manual generado a partir del comportamiento actual de la aplicación (backoffice web + bot de Telegram). Para documentación técnica de instalación y despliegue, consulta <code>README.md</code> en la raíz del repositorio.
+    </footer>
+
+  </main>
+</div>
+
+<script>
+  var menuBtn = document.getElementById('menuBtn');
+  var toc = document.getElementById('toc');
+  menuBtn.addEventListener('click', function () {
+    toc.classList.toggle('open');
+  });
+  toc.querySelectorAll('a').forEach(function (a) {
+    a.addEventListener('click', function () {
+      toc.classList.remove('open');
+    });
+  });
+</script>
+
+</body>
+</html>

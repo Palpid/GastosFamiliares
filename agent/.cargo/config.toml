@@ -1,0 +1,9 @@
+# Enlace estático del runtime de C en Windows (FR-015: binario único sin dependencias que
+# instalar — sin esto, el .exe requeriría el Visual C++ Redistributable en la máquina destino).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# musl ya enlaza estáticamente por defecto (glibc no) — target recomendado para Linux en
+# research.md R1/plan.md por la misma razón de portabilidad (T029).
+[target.x86_64-unknown-linux-musl]
+rustflags = ["-C", "target-feature=+crt-static"]

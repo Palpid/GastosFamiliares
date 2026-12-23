@@ -1,0 +1,59 @@
+
+.mcp.json
+.bg-shell/
+.codebase-memory-mcp/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+*.code-workspace
+.env
+.env.*
+!.env.example
+# specs/033-agent-release-distribution: sin secretos, solo VITE_DEPLOY_TARGET=worker — debe
+# commitearse para que el build `worker` funcione igual en CI que en local (research.md §2).
+!frontend/.env.worker
+node_modules/
+.next/
+dist/
+build/
+__pycache__/
+*.pyc
+.venv/
+venv/
+target/
+vendor/
+*.log
+coverage/
+.cache/
+tmp/
+
+# ── specs/033-agent-release-distribution: generados por el job `release` en CI, nunca fuente ──
+# specs/049 T09: ruta relocalizada de worker/public/ (retirado) a mcp-gateway/public/ — mismo
+# mecanismo exacto (control-plane-deploy.yml los descarga vía `actions/download-artifact` antes
+# de `docker compose build`; el `Dockerfile` fusionado los incorpora a la imagen con un `COPY`
+# adicional desde el contexto de host, ver su cabecera).
+mcp-gateway/public/downloads/
+mcp-gateway/public/version.json
+
+# ── specs/052: el .NET se retiró por completo, ya no quedan `bin/`/`obj/` de MSBuild en el repo
+# (`mcp-gateway/` y `agent/` son Rust, usan `target/`, ya ignorado arriba) ──
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# ── specs/037-agent-mcp-server: estado local de runtime, nunca fuente ──
+# Registro DCR persistido por `mcp-gateway` (client_id + registration_access_token real emitido
+# por Keycloak) — generado en el primer arranque, distinto por entorno.
+mcp-gateway/mcp-oauth-client.json
+# Config local de Serena (MCP de análisis de código), no del proyecto.
+.serena/
+
+# Local/IDE state and private data: never commit
+.vs/
+key.bat
+Docs/Movimientos_*
+Docs/Acceso-Admin-VPS.md

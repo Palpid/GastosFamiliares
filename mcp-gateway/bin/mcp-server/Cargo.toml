@@ -1,0 +1,62 @@
+[package]
+name = "mcp-server"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+# specs/048-local-oauth21-mcp-activation (T03b-routes): `mcp-auth` (Keycloak JWKS/DCR contra
+# Keycloak) dejó de usarse aquí — el gate de `/{instance_id}/mcp` ya no valida tokens de Keycloak,
+# valida tokens opacos propios contra `oauth-local-storage` (ver `mcp_route.rs`/`oauth_route.rs`).
+# El crate `mcp-auth` se retiró del workspace en specs/049 (T10): quedaba sin ningún consumidor
+# real desde que T03b-routes dejó de depender de él aquí. `keycloak-admin` (el puente de
+# aprovisionamiento hacia la Admin API de Keycloak) se retiró igual en specs/061: era código
+# muerto por el mismo motivo, el gate real nunca llegó a consultar esa cuenta.
+agent-channel = { path = "../../crates/agent-channel" }
+oauth-local-storage = { path = "../../crates/oauth-local-storage" }
+# specs/049-rust-control-plane-fusion (T05-T06): registro/relay de agentes entrantes, antes un
+# proceso Node separado (`worker/`) — ver `odd/tasks/049-rust-control-plane-fusion.md`.
+control-plane-relay = { path = "../../crates/control-plane-relay" }
+# Mismas features que `/desarrollo2/pruebas/mcp-oauth-demo/Cargo.toml` (diseño ya validado,
+# T02/T03b-routes): `axum` para el adaptador `From<AuthorizationService<_>> for axum::Router`
+# (`http.rs`), `resource-metadata` para los tipos RFC 9728 (`ProtectedResourceConfig`/Metadata) y
+# el campo `ServerConfig::protected_resources`. Ni `jwt` (tokens opacos, no firmados: la
+# introspección vive en `oauth-local-storage`, no en un JWKS) ni `consent`/`par`/`client-assertion`/
+# `dpop` (sin uso en este diseño — ver `oauth-local-storage/Cargo.toml`, con el que esta versión
+# debe coincidir exactamente: Cargo unifica features en todo el grafo, así que una divergencia
+# aquí rompería la compilación de `impl Storage for SqliteStorage` en ese otro crate).
+oauth-as = { version = "=1.0.0", features = ["axum", "resource-metadata"] }
+reqwest = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+http = "1"
+tower = { workspace = true }
+rmcp = { workspace = true }
+schemars = { workspace = true }
+dotenvy = { workspace = true }
+base64 = { workspace = true }
+ed25519-dalek = { workspace = true }
+async-trait = { workspace = true }
+uuid = { workspace = true }
+url = { workspace = true }
+# specs/049-rust-control-plane-fusion (T05): `ServeDir`/`ServeFile` para el frontend estático.
+tower-http = { workspace = true }
+
+[dev-dependencies]
+x25519-dalek = { workspace = true }
+hkdf = { workspace = true }
+sha2 = { workspace = true }
+chacha20poly1305 = { workspace = true }
+rand_core = { workspace = true }
+hex = { workspace = true }
+jsonwebtoken = { workspace = true }
+# specs/048-local-oauth21-mcp-activation: solo para `tests/oauth_security_flow.rs` (mismo patrón
+# que `/desarrollo2/pruebas/mcp-oauth-demo/Cargo.toml` dev-dependencies).
+http-body-util = "0.1"
+form_urlencoded = "1"

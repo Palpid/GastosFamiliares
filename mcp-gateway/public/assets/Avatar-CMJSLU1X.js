@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-Bmltn3y0.js";var t=e();function n({name:e,color:n,size:r=`md`,className:i=``}){let a=e.charAt(0).toUpperCase();return(0,t.jsx)(`span`,{className:`member-avatar ${r===`md`?``:`size-${r}`} ${i}`.trim(),style:{backgroundColor:n},title:e,"aria-label":e,children:a})}export{n as t};

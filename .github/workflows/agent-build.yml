@@ -1,0 +1,272 @@
+name: agent-build
+
+# specs/017-remote-local-agent — T029/T030: construye el agente en el runner nativo de cada
+# plataforma. Este repositorio de trabajo (Windows) puede compilar y verificar el target
+# x86_64-pc-windows-msvc localmente (T028) — ver agent/install/README.md.
+#
+# specs/033-agent-release-distribution — un tag `vX.Y.Z` dispara además el job `release` (abajo).
+# NOTA sobre el trigger: si `push:` solo llevara `tags:` (sin `branches:`), GitHub Actions
+# restringe el disparador A SOLO ese tipo de ref — un push normal a `main` no dispararía el
+# workflow en absoluto, perdiendo la validación continua de `agent/**` que este workflow ya hacía
+# antes de specs/033 (bug real, encontrado y corregido en esta misma implementación). Por eso
+# `push:` no lleva ningún filtro de ref — dispara para cualquier rama y cualquier tag por igual.
+# Combinar `tags`+`paths` en el mismo bloque tampoco vale (se combinan con AND: un tag sobre un
+# commit que no tocara `agent/**` en ESE commit nunca dispararía el release) — por eso el filtro
+# por rutas vive en el job `detect-changes` de abajo (`dorny/paths-filter`), no en el trigger. El
+# job `build` solo hace trabajo real cuando: es un tag de versión, es `workflow_dispatch`, o el
+# push tocó rutas relevantes (ver su `if:`).
+#
+# Linux (x86_64-unknown-linux-musl) y macOS (aarch64-apple-darwin, Apple Silicon) se quitaron de
+# la matriz el 2026-09-01 por decisión explícita del usuario ("de momento dejamos de compilar
+# linux y mac os, es tiempo inútil") — tiempo de CI gastado en runners GitHub-hosted para
+# plataformas sin usuarios reales todavía. macOS Intel (x86_64-apple-darwin) se había quitado
+# incluso antes: el pool de runners `macos-13` de GitHub se quedaba en cola indefinidamente
+# (capacidad de GitHub, no un fallo nuestro), y nunca llegó a publicarse.
+#
+# specs/053-local-cross-compile-runner (2026-10-26): las 3 plataformas se reintroducen de golpe,
+# y además se retira `windows-latest` (GitHub-hosted) — el motivo original de la queja del
+# usuario ("la compilación en GitHub es muy lenta") sigue aplicando a Windows igual que a
+# Linux/macOS. Las 4 plataformas se compilan ahora en UN SOLO runner self-hosted registrado en la
+# máquina de desarrollo del usuario (`runs-on: [self-hosted, linux-build-cross]` — la etiqueta
+# `linux-build-cross` es deliberada y obligatoria: el repo ya tiene otro runner self-hosted,
+# `vps-runner` en el VPS de producción, con la etiqueta genérica `self-hosted` que usa
+# `control-plane-deploy.yml`; sin una etiqueta propia y distinta aquí, GitHub podría despachar por
+# error un build de compilación a ese runner, o un despliegue de producción a este). El crate
+# `agent` no tiene ninguna dependencia nativa de plataforma (confirmado: cero `cfg(windows)`/
+# `cfg(target_os)`, TLS vía `rustls` en vez de OpenSSL/native-tls/Security.framework), lo que hace
+# viable la compilación cruzada sin SDK de plataforma en los 3 casos:
+#   - Linux (x86_64-unknown-linux-musl): nativo en el runner (es Linux), enlazado estático con
+#     `musl-gcc` (paquete `musl` del sistema).
+#   - Windows (x86_64-pc-windows-msvc): cruzado con `cargo-xwin` (descarga el SDK de Windows de
+#     forma legal sin necesitar Visual Studio) — mantiene el mismo ABI MSVC que ya se distribuía,
+#     decisión explícita del usuario sobre la alternativa GNU/mingw-w64 (que también funcionaría).
+#   - macOS (aarch64-apple-darwin Apple Silicon + x86_64-apple-darwin Intel): cruzado con
+#     `cargo-zigbuild` (usa Zig como linker). Confirmado en la práctica (no solo en teoría): ambas
+#     arquitecturas compilan y enlazan limpio SIN necesitar ningún fichero del SDK de Apple/Xcode
+#     — solo sale un warning de `xcrun` al no encontrarlo, no un error; verificado con `file` que
+#     el binario resultante es un Mach-O arm64/x86_64 válido en ambos casos.
+# Prerrequisitos de este runner concreto (provisión manual una sola vez, no repetida en cada
+# build — igual que GitHub ya da por hecho que `windows-latest` trae su propio toolchain): target
+# `x86_64-unknown-linux-musl` + paquete `musl` del sistema; `cargo install cargo-xwin`; target
+# `aarch64-apple-darwin`/`x86_64-apple-darwin` + `cargo install cargo-zigbuild` + binario `zig`
+# en el PATH del usuario que ejecuta el servicio del runner.
+
+on:
+  push:
+  pull_request:
+    paths:
+      - 'agent/**'
+  workflow_dispatch:
+
+# Solo hay un runner físico para esta matriz cruzada (`Nifir-build`, label `linux-build-cross`) —
+# apilar varias compilaciones completas de rama en su cola nunca aporta nada, solo importa la más
+# reciente. Un tag de versión sí es irrepetible y dispara el despliegue real (ver job `release`
+# más abajo): nunca se cancela a sí mismo ni a otro tag, cada uno vive en su propio grupo.
+concurrency:
+  group: agent-build-cross-compile-${{ startsWith(github.ref, 'refs/tags/') && github.ref || 'branch' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  detect-changes:
+    # No aplica a pull_request (ya viene filtrado por `paths` en el trigger de arriba) ni a un tag
+    # de versión (siempre se compila entero, cambie o no `agent/**` en ese commit exacto) — solo
+    # hace falta decidir para un push a rama normal.
+    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    outputs:
+      agent: ${{ steps.filter.outputs.agent }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            agent:
+              - 'agent/**'
+              - '.github/workflows/agent-build.yml'
+
+  build:
+    needs: [detect-changes]
+    if: always() && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || needs.detect-changes.outputs.agent == 'true')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            artifact: gastos-agent
+            build_cmd: cargo build --release --target x86_64-unknown-linux-musl
+          - target: x86_64-pc-windows-msvc
+            artifact: gastos-agent.exe
+            build_cmd: cargo xwin build --release --target x86_64-pc-windows-msvc
+          - target: aarch64-apple-darwin
+            artifact: gastos-agent
+            build_cmd: cargo zigbuild --release --target aarch64-apple-darwin
+          - target: x86_64-apple-darwin
+            artifact: gastos-agent
+            build_cmd: cargo zigbuild --release --target x86_64-apple-darwin
+
+    # Deliberadamente NO `self-hosted` a secas (ver nota de cabecera) — ese lo usa
+    # `control-plane-deploy.yml` para el runner del VPS de producción.
+    runs-on: [self-hosted, linux-build-cross]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Instalar toolchain de Rust (target ${{ matrix.target }})
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: cargo test (target nativo del runner)
+        working-directory: agent
+        run: cargo test
+
+      - name: cargo clippy
+        working-directory: agent
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: cargo fmt --check
+        working-directory: agent
+        run: cargo fmt --check
+
+      - name: Build release (${{ matrix.target }})
+        working-directory: agent
+        run: ${{ matrix.build_cmd }}
+
+      - name: Publicar binario
+        uses: actions/upload-artifact@v7
+        with:
+          name: gastos-agent-${{ matrix.target }}
+          path: agent/target/${{ matrix.target }}/release/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  # specs/033-agent-release-distribution (US1) — ensambla los binarios + version.json, pero SOLO
+  # si `build` (solo Windows por ahora, ver nota de arriba) terminó con éxito (FR-005/SC-004:
+  # atomicidad — `needs: build` hace que GitHub Actions ni siquiera ejecute este job si cualquier
+  # entrada de la matriz falla, sin necesitar un `if: success()` explícito).
+  #
+  # specs/034-agent-self-hosted-control-plane (T021): este job YA NO despliega nada — el modo
+  # Cloudflare (`wrangler deploy`) se retiró. En vez de eso, publica `mcp-gateway/public/downloads/`
+  # + `version.json` como artifact (`control-plane-release-assets`) y dispara `control-plane-deploy`
+  # explícitamente (T024b) en cuanto él mismo termina.
+  #
+  # specs/049-rust-control-plane-fusion (T09): ruta relocalizada de `worker/public/` (retirado) a
+  # `mcp-gateway/public/` — mismo artifact, mismo contrato, solo cambia el directorio destino.
+  release:
+    needs: build
+    permissions:
+      contents: read
+      actions: write
+    # `always()` es imprescindible aquí, no cosmético: `success()` (el default implícito de
+    # cualquier `if:` que no lo mencione) comprueba TODOS los jobs anteriores en la cadena de
+    # dependencias, no solo `needs: build` directo — y `detect-changes` queda `skipped` a
+    # propósito en un push de tag (su propio `if:` lo excluye). Sin `always()`, ese `skipped`
+    # transitivo hacía que `release` se saltara aunque `build` hubiera terminado en verde (bug
+    # real, encontrado en la propia validación en vivo de esta spec — ver quickstart.md). La
+    # atomicidad real (FR-005/SC-004) la da `needs.build.result == 'success'`, explícito.
+    if: always() && needs.build.result == 'success' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Descarga las salidas de `actions/upload-artifact` de la matriz (solo Windows por ahora,
+      # ver nota de arriba) — cada una cae en artifacts/gastos-agent-<target>/<nombre-original-
+      # del-binario> (`merge-multiple: false`, valor por defecto, evita colisiones de nombre entre
+      # plataformas antes del renombrado explícito de abajo).
+      - name: Descargar los binarios compilados
+        uses: actions/download-artifact@v8
+        with:
+          pattern: gastos-agent-*
+          path: artifacts
+
+      # Nombres estables por plataforma — ver data-model.md § Binario del agente y
+      # contracts/version-manifest.md. `version.json` (paso siguiente) referencia estos mismos
+      # nombres.
+      #
+      # specs/053 (2026-10-26): con 4 artifacts distintos (antes solo 1), `download-artifact@v8`
+      # SIEMPRE usa la forma `artifacts/<nombre-del-artifact>/<binario>` (el caso "sin
+      # subdirectorio" del bug de v0.6.0 solo se daba con un único artifact coincidiendo con
+      # `pattern` — ya no aplica). Se referencia esa ruta exacta por `target` en vez de buscar por
+      # nombre de fichero: Linux y las 2 builds de macOS producen el MISMO nombre de binario
+      # (`gastos-agent`, sin sufijo) — buscar solo por nombre sería ambiguo entre ellas.
+      #
+      # Linux/macOS se reintroducen aquí junto con sus scripts de instalación
+      # (`agent/install/{linux,macos}/`), que ya existían en el repo pero nunca se publicaban —
+      # mismo motivo que ya forzó a publicar los de Windows (bug real: la landing page instruye a
+      # ejecutarlos tras descargar el agente, pero nadie los tenía si solo descargaba el binario).
+      - name: Colocar binarios en mcp-gateway/public/downloads/ con nombre estable
+        run: |
+          set -euo pipefail
+          mkdir -p mcp-gateway/public/downloads
+
+          cp artifacts/gastos-agent-x86_64-pc-windows-msvc/gastos-agent.exe \
+             mcp-gateway/public/downloads/gastos-agent-windows-x86_64.exe
+
+          cp artifacts/gastos-agent-x86_64-unknown-linux-musl/gastos-agent \
+             mcp-gateway/public/downloads/gastos-agent-linux-x86_64
+          chmod +x mcp-gateway/public/downloads/gastos-agent-linux-x86_64
+
+          cp artifacts/gastos-agent-aarch64-apple-darwin/gastos-agent \
+             mcp-gateway/public/downloads/gastos-agent-macos-aarch64
+          chmod +x mcp-gateway/public/downloads/gastos-agent-macos-aarch64
+
+          cp artifacts/gastos-agent-x86_64-apple-darwin/gastos-agent \
+             mcp-gateway/public/downloads/gastos-agent-macos-x86_64
+          chmod +x mcp-gateway/public/downloads/gastos-agent-macos-x86_64
+
+          cp agent/install/windows/install-service.ps1   mcp-gateway/public/downloads/install-service.ps1
+          cp agent/install/windows/uninstall-service.ps1 mcp-gateway/public/downloads/uninstall-service.ps1
+          cp agent/install/linux/install-systemd.sh    mcp-gateway/public/downloads/install-systemd.sh
+          cp agent/install/linux/uninstall-systemd.sh  mcp-gateway/public/downloads/uninstall-systemd.sh
+          cp agent/install/linux/gastos-agent.service  mcp-gateway/public/downloads/gastos-agent.service
+          cp agent/install/macos/install-launchd.sh    mcp-gateway/public/downloads/install-launchd.sh
+          cp agent/install/macos/uninstall-launchd.sh  mcp-gateway/public/downloads/uninstall-launchd.sh
+          cp agent/install/macos/com.gastosfamiliares.agent.plist \
+             mcp-gateway/public/downloads/com.gastosfamiliares.agent.plist
+          chmod +x mcp-gateway/public/downloads/*.sh
+
+      # FR-010: la versión viene del tag, nunca de un valor mantenido a mano en el código fuente.
+      # specs/053 (2026-10-26): `linux`/`macosAppleSilicon`/`macosIntel` se publican ya con las 3
+      # plataformas reintroducidas — ver cabecera del workflow.
+      - name: Generar mcp-gateway/public/version.json
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          cat > mcp-gateway/public/version.json <<EOF
+          {
+            "version": "${VERSION}",
+            "publishedAt": "${PUBLISHED_AT}",
+            "downloads": {
+              "windows": "/downloads/gastos-agent-windows-x86_64.exe",
+              "linux": "/downloads/gastos-agent-linux-x86_64",
+              "macosAppleSilicon": "/downloads/gastos-agent-macos-aarch64",
+              "macosIntel": "/downloads/gastos-agent-macos-x86_64"
+            }
+          }
+          EOF
+          cat mcp-gateway/public/version.json
+
+      # specs/034 T021: sustituye al antiguo "wrangler deploy" — control-plane-deploy.yml
+      # descarga este artifact y coloca su contenido dentro de `mcp-gateway/public/` antes de
+      # construir la imagen Docker del control plane.
+      - name: Publicar downloads/ + version.json como artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: control-plane-release-assets
+          path: |
+            mcp-gateway/public/downloads/
+            mcp-gateway/public/version.json
+          if-no-files-found: error
+
+      # specs/034 T024b: disparo explícito en cuanto ESTE job termina — no via `workflow_run`
+      # sobre el workflow entero. `github.sha` es el commit exacto de este run (FR-011);
+      # `github.run_id` el run del que `control-plane-deploy` descarga el artifact de arriba.
+      - name: Disparar control-plane-deploy (commit y run exactos)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run control-plane-deploy.yml \
+            --ref main \
+            -f sha="${{ github.sha }}" \
+            -f agent_build_run_id="${{ github.run_id }}"

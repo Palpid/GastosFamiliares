@@ -1,0 +1,147 @@
+name: control-plane-deploy
+
+# specs/034-agent-self-hosted-control-plane — despliega el control plane autoalojado al VPS del
+# usuario. Corre en el runner self-hosted instalado directamente en el VPS (vps.example.com):
+# sin necesitar clave SSH como secret de GitHub ni exponer el puerto SSH a los runners de GitHub
+# (research.md §5). Mismo disparador de "una sola acción" ya validado en agent-build.yml
+# (specs/033): un tag vX.Y.Z.
+#
+# La credencial (ADMIN_SECRET) se escribe en mcp-gateway/.env en cada despliegue a partir de
+# GitHub Secrets — nunca se deja un fichero persistente sin cifrar en el workspace del runner, que
+# además `actions/checkout` limpiaría (git clean) en el siguiente run.
+#
+# specs/049-rust-control-plane-fusion (T09): migrado de `worker/` (Node, retirado del repo) a
+# `mcp-gateway/` (binario Rust fusionado, `mcp-gateway/docker-compose.yml`, specs/049 T07) — mismo
+# mecanismo exacto de generación de `.env`/build/up, solo cambia el directorio de trabajo y la
+# ruta del frontend/downloads. Ver `odd/tasks/049-rust-control-plane-fusion.md` para el detalle.
+#
+# specs/037-agent-mcp-server (bug real encontrado 2026-08-31, tras el despliegue de v0.4.5): este
+# paso nunca se actualizó cuando specs/037 añadió `mcp-gateway` a `docker-compose.yml` con su
+# propia variable requerida `INTERNAL_GATEWAY_SECRET` — solo escribía `ADMIN_SECRET`.
+# Consecuencia real: `INTERNAL_GATEWAY_SECRET` quedaba vacío en todo despliegue hecho por este
+# pipeline, y `worker/src/server/index.ts` rechaza explícitamente esa ruta interna cuando el
+# secreto está vacío (`if (!INTERNAL_GATEWAY_SECRET || ...)`) — así que activar MCP para
+# cualquier miembro fallaba siempre con 401 "no hay una clave pública registrada para esa
+# instancia", sin relación con si el agente estaba conectado o no (nota histórica: `worker/` ya
+# no existe, retirado en specs/049 T09 — el relay fusionado en `mcp-gateway/` hereda la misma
+# comprobación, ver `admin_route.rs`). `MCP_SERVER_PUBLIC_URL` es un valor fijo de esta única
+# instalación, no un secreto — se escribe literalmente aquí en vez de como GitHub Secret, igual
+# que el dominio ya está hardcodeado en `mcp-gateway/docker-compose.yml`.
+#
+# specs/061: `KEYCLOAK_BASE_URL`/`KEYCLOAK_REALM`/`KEYCLOAK_ADMIN_CLIENT_ID`/
+# `KEYCLOAK_ADMIN_CLIENT_SECRET` (documentadas en `Docs/Keycloak-Setup.md`) se retiraron de aquí
+# junto con el resto del puente de administración de Keycloak (`mcp-gateway/crates/
+# keycloak-admin`) — era código muerto desde specs/048, que dejó el gate real de `/mcp` en
+# validación 100% local sin depender de esa cuenta.
+#
+# Sin CLOUDFLARE_TUNNEL_TOKEN: el VPS ya tiene un `cloudflared` nativo corriendo fuera de Docker
+# (túnel "Pixel", gestiona ya otras rutas del mismo host) — se le añadió una "Published
+# application route" para este dominio desde el propio dashboard de Cloudflare, sin necesitar un
+# segundo cloudflared en este despliegue (ver research.md §7).
+#
+# specs/034 T021 (retirada del modo Cloudflare): disparo cambiado de `push.tags` directo a que sea
+# el propio job `release` de `agent-build.yml` quien dispare este workflow al terminar — ver
+# T024b más abajo para por qué ya no es un `workflow_run` sobre el workflow entero.
+#
+# specs/034 T024b (bug real encontrado en el primer despliegue real bajo este pipeline, v0.2.1):
+# `workflow_run` con `types: [completed]` espera a que TODOS los jobs de `agent-build` terminen,
+# incluido `build-macos-intel` — que puede quedarse en cola indefinidamente por falta de capacidad
+# de runners `macos-13` de GitHub (ya documentado en la cabecera de `agent-build.yml`: ese job es
+# "best-effort, no bloqueante" para `release` a propósito). Con `workflow_run`, ese job SÍ bloqueaba
+# este despliegue pese a no bloquear `release` — el run entero de `agent-build` no llega a
+# `completed` mientras siga en cola. Sustituido por un disparo explícito: el último paso del job
+# `release` de `agent-build.yml` llama a `gh workflow run control-plane-deploy.yml` en cuanto él
+# mismo termina, pasando el commit exacto (`sha`) y su propio `run_id` (de donde se descarga el
+# artifact) como inputs — sin esperar a `build-macos-intel` en absoluto.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit SHA a desplegar (checkout exacto, FR-011)'
+        required: false
+      agent_build_run_id:
+        description: 'run id del job release de agent-build del que descargar downloads/+version.json'
+        required: false
+
+jobs:
+  deploy:
+    # `actions: read` es imprescindible para el paso de descarga del artifact de abajo (artifact
+    # de OTRO workflow, agent-build) — sin declararlo explícitamente aquí, el GITHUB_TOKEN de un
+    # run disparado por workflow_dispatch no lo lleva por defecto y la descarga falla con
+    # "Resource not accessible by integration" (bug real, encontrado en el primer despliegue con
+    # binarios bajo este pipeline).
+    permissions:
+      contents: read
+      actions: read
+    runs-on: self-hosted
+    steps:
+      # specs/034 T024: checkout del commit exacto que compiló y validó `agent-build` para este
+      # release — no el HEAD de la rama por defecto en el momento en que corre este job (que
+      # puede ir por delante si ha habido más commits mientras tanto). Sin `sha` (reintento manual
+      # sin más contexto), cae al comportamiento por defecto de la propia acción.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+
+      - name: Instalar toolchain de Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+
+      - name: npm ci (frontend)
+        working-directory: frontend
+        run: npm ci
+
+      - name: Construir el frontend para el control plane (npm run build:control-plane)
+        working-directory: frontend
+        run: npm run build:control-plane
+
+      # Los binarios del agente + version.json vienen del run de `release` que disparó este
+      # despliegue (ver cabecera). Sin `agent_build_run_id` (reintento manual puramente de
+      # infraestructura), se omite y el contenedor conserva los downloads/ que ya tuviera de un
+      # despliegue previo (nunca los borra `docker compose build`, viven en la imagen ya
+      # construida anteriormente solo si un despliegue previo los dejó en mcp-gateway/public/).
+      - name: Descargar binarios del agente + version.json (de agent-build)
+        if: inputs.agent_build_run_id != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: control-plane-release-assets
+          path: mcp-gateway/public
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.agent_build_run_id }}
+
+      - name: Generar mcp-gateway/.env desde los secrets y variables del repositorio
+        working-directory: mcp-gateway
+        run: |
+          set -euo pipefail
+          cat > .env <<EOF
+          ADMIN_SECRET=${{ secrets.VPS_ADMIN_SECRET }}
+          INTERNAL_GATEWAY_SECRET=${{ secrets.INTERNAL_GATEWAY_SECRET }}
+          MCP_SERVER_PUBLIC_URL=https://gastosfamiliares.example.com
+          EOF
+
+      # Bug real encontrado en el despliegue de v0.9.2 (2026-11-09): el builder "bake" (por
+      # defecto desde Compose v2.x reciente — se reconoce porque el log de build empieza con
+      # "load local bake definitions / reading from stdin") exporta la imagen a un namespace de
+      # containerd distinto al que usa el daemon Docker clásico en este host (containerd
+      # snapshotter activo). `docker images`/`docker compose up -d` nunca ven esa imagen —
+      # confirmado inspeccionándola por su propio digest de config justo tras el build ("No such
+      # image"). `COMPOSE_BAKE=false` vuelve al builder clásico (`docker buildx build` por
+      # servicio), que sí carga la imagen donde el resto de comandos Docker pueden verla.
+      - name: docker compose build
+        working-directory: mcp-gateway
+        env:
+          COMPOSE_BAKE: 'false'
+        run: docker compose build
+
+      # FR-011: docker compose sustituye el contenedor anterior de forma atómica (mismo
+      # container_name) — nunca dos versiones compitiendo por las mismas conexiones.
+      - name: docker compose up -d
+        working-directory: mcp-gateway
+        run: docker compose up -d
+
+      - name: Limpiar el .env del workspace tras el despliegue
+        if: always()
+        working-directory: mcp-gateway
+        run: rm -f .env

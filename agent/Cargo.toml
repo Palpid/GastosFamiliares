@@ -1,0 +1,82 @@
+[package]
+name = "gastos-agent"
+version = "0.1.0"
+edition = "2021"
+license = "PolyForm-Noncommercial-1.0.0"
+description = "Agente local de GastosFamiliares — binario único, sin runtimes externos (specs/017-remote-local-agent)"
+
+[[bin]]
+name = "gastos-agent"
+path = "src/main.rs"
+
+[dependencies]
+# Async runtime + WebSocket transport (research.md R1)
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "process"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+
+# Cliente HTTP para los proveedores de IA compatibles con el protocolo de chat estándar
+# (specs/015-ai-vision-and-text-services) — rustls, no OpenSSL del sistema (FR-015, igual criterio
+# que tokio-tungstenite). `multipart` (specs/035-agent-telegram-backup-upload): la Bot API de
+# Telegram exige multipart/form-data para `sendDocument`, a diferencia del resto de la API (JSON).
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+
+# Persistencia local (research.md R3) — bundled: SQLite compilado dentro del binario, sin
+# dependencia del SQLite del sistema operativo (preserva FR-015).
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+
+# Criptografía (research.md R5): Ed25519 (identidad/firma), X25519 (ECDH efímero),
+# HKDF-SHA256 (derivación de clave), ChaCha20-Poly1305 (AEAD de payload).
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }
+
+# Serialización de la envolvente RPC (FR-011) y JSON de negocio
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Identificadores
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# Codificación InstanceId (FR-001, Base32 Crockford)
+base32 = "0.5"
+
+# JWT de sesión (research.md R7)
+jsonwebtoken = "9"
+
+# Logging (research.md, Foundational T016)
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Errores
+thiserror = "1"
+anyhow = "1"
+
+# Tiempo
+time = { version = "0.3", features = ["serde", "formatting"] }
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Hash de contraseñas locales — mismo esquema (BCrypt) que el sistema .NET actual (D004)
+bcrypt = "0.15"
+
+# Codificación de bytes en la envolvente RPC/handshake (nonces, claves públicas, firmas, payload cifrado)
+base64 = "0.22"
+hex = "0.4"
+
+[dev-dependencies]
+tokio-test = "0.4"
+tempfile = "3"
+filetime = "0.2"
+# Servidor HTTP mock para probar clientes HTTP (p. ej. el LLM de importación bancaria).
+wiremock = "0.6"
+
+[profile.release]
+# Binario único, sin runtimes externos (FR-015): optimizar tamaño/robustez del release.
+lto = true
+codegen-units = 1
+strip = true

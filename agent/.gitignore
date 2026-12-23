@@ -1,0 +1,16 @@
+/target
+install/windows/gastos-agent.exe
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+identity.key
+session.key
+# Directorio de datos por defecto (--data-dir, ./data) usado al levantar el agente en local para
+# pruebas manuales — identidad, sesión y sqlite de una instancia de desarrollo, nunca debe
+# commitearse.
+/data/
+# Imágenes de tickets subidas por specs/031-agent-ticket-capture-vision (process-image) — se
+# escriben en el CWD del proceso, igual que un despliegue real (specs/018 GetImage usa el mismo
+# content_root), y también las escriben los tests de dispatch.rs.
+/uploads/
