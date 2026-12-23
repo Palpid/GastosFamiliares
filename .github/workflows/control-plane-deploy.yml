@@ -115,10 +115,12 @@ jobs:
         working-directory: mcp-gateway
         run: |
           set -euo pipefail
+          # La URL pública es una variable del repositorio (Settings → Variables), no un secreto.
+          test -n "${{ vars.MCP_SERVER_PUBLIC_URL }}" || { echo "Falta la variable de repositorio MCP_SERVER_PUBLIC_URL"; exit 1; }
           cat > .env <<EOF
           ADMIN_SECRET=${{ secrets.VPS_ADMIN_SECRET }}
           INTERNAL_GATEWAY_SECRET=${{ secrets.INTERNAL_GATEWAY_SECRET }}
-          MCP_SERVER_PUBLIC_URL=https://gastosfamiliares.example.com
+          MCP_SERVER_PUBLIC_URL=${{ vars.MCP_SERVER_PUBLIC_URL }}
           EOF
 
       # Bug real encontrado en el despliegue de v0.9.2 (2026-11-09): el builder "bake" (por
