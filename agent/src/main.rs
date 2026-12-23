@@ -29,19 +29,23 @@ use crate::crypto::payload::SessionCipher;
 use crate::identity::AgentIdentity;
 use crate::rpc::envelope::Envelope;
 
+/// Default del control plane, fijado en tiempo de compilación con `GASTOS_DEFAULT_CONTROL_PLANE`.
+/// Sin esa variable queda un placeholder local que no apunta a ningún servicio real.
+const DEFAULT_CONTROL_PLANE: &str = match option_env!("GASTOS_DEFAULT_CONTROL_PLANE") {
+    Some(url) if !url.is_empty() => url,
+    _ => "ws://localhost:8787/agent-connect",
+};
+
 #[derive(Parser, Debug)]
 #[command(
     name = "gastos-agent",
     about = "Agente local de GastosFamiliares (specs/017-remote-local-agent)"
 )]
 struct Args {
-    /// URL del control plane, p. ej. ws://localhost:8787/agent-connect. Por defecto, el portal
-    /// oficial de Gastos Familiares — solo hace falta indicar otro valor si se autoaloja un
-    /// control plane propio (`specs/034-agent-self-hosted-control-plane`).
-    #[arg(
-        long,
-        default_value = "wss://gastosfamiliares.example.com/agent-connect"
-    )]
+    /// URL del control plane, p. ej. ws://localhost:8787/agent-connect. Orden de precedencia:
+    /// flag `--control-plane`, variable `GASTOS_CONTROL_PLANE_URL` y, por último, el valor
+    /// incrustado al compilar con `GASTOS_DEFAULT_CONTROL_PLANE` (`DEFAULT_CONTROL_PLANE`).
+    #[arg(long, env = "GASTOS_CONTROL_PLANE_URL", default_value = DEFAULT_CONTROL_PLANE)]
     control_plane: String,
 
     /// Directorio de datos local (identidad, base de datos, secreto de sesión)

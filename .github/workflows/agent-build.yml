@@ -133,6 +133,11 @@ jobs:
 
       - name: Build release (${{ matrix.target }})
         working-directory: agent
+        # URL por defecto del control plane que queda incrustada en el binario. Se define en la
+        # variable de repositorio CONTROL_PLANE_WS_URL (no es secreta); sin ella, el binario
+        # apunta a ws://localhost:8787/agent-connect y se configura con --control-plane.
+        env:
+          GASTOS_DEFAULT_CONTROL_PLANE: ${{ vars.CONTROL_PLANE_WS_URL }}
         run: ${{ matrix.build_cmd }}
 
       - name: Publicar binario

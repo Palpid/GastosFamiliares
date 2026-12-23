@@ -59,7 +59,7 @@ anyhow = "1"
 time = { version = "0.3", features = ["serde", "formatting"] }
 
 # CLI
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "env"] }
 
 # Hash de contraseñas locales — mismo esquema (BCrypt) que el sistema .NET actual (D004)
 bcrypt = "0.15"
