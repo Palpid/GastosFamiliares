@@ -162,7 +162,8 @@ jobs:
   release:
     needs: build
     permissions:
-      contents: read
+      # `write` solo para crear la GitHub Release (paso "Publicar GitHub Release").
+      contents: write
       actions: write
     # `always()` es imprescindible aquí, no cosmético: `success()` (el default implícito de
     # cualquier `if:` que no lo mencione) comprueba TODOS los jobs anteriores en la cadena de
@@ -265,6 +266,24 @@ jobs:
             mcp-gateway/public/downloads/
             mcp-gateway/public/version.json
           if-no-files-found: error
+
+      # Publica los binarios y sus checksums en una GitHub Release del tag, para quien use el
+      # repo sin pasar por el portal. Idempotente: si la Release ya existe (re-run del tag), solo
+      # reemplaza los ficheros. Va ANTES del disparo del deploy: si falla, no se despliega.
+      - name: Publicar GitHub Release (binarios + SHA256SUMS)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd mcp-gateway/public/downloads
+          sha256sum gastos-agent-* > SHA256SUMS
+          FILES=(gastos-agent-* SHA256SUMS)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${FILES[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${FILES[@]}" \
+              --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          fi
 
       # specs/034 T024b: disparo explícito en cuanto ESTE job termina — no via `workflow_run`
       # sobre el workflow entero. `github.sha` es el commit exacto de este run (FR-011);
