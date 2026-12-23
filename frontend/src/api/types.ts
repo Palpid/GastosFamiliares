@@ -685,6 +685,21 @@ export interface TriggerBackupResponse {
   message: string;
 }
 
+// ===== Seed Types =====
+
+export interface SeedStatusResponse {
+  baseLoaded: boolean;
+  demoLoaded: boolean;
+}
+
+export interface SeedLoadResponse {
+  inserted: Record<string, number>;
+}
+
+export interface SeedResetResponse {
+  backup: string;
+}
+
 // ===== Bank Types =====
 
 export interface BankResponse {

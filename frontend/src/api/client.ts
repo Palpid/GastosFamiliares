@@ -48,6 +48,9 @@ import type {
   BackupListResponse,
   BackupSettingsDto,
   BackupStatusResponse,
+  SeedStatusResponse,
+  SeedLoadResponse,
+  SeedResetResponse,
   UpdateBackupSettingsRequest,
   TriggerBackupResponse,
   BankResponse,
@@ -892,6 +895,35 @@ export const backups = {
     return instanceId
       ? remoteRequest<BackupStatusResponse>(instanceId, 'GET', '/api/backups/status')
       : request<BackupStatusResponse>('/backups/status');
+  },
+};
+
+// Seed (base / demo data and reset)
+export const seed = {
+  status: () => {
+    const instanceId = getInstanceId();
+    return instanceId
+      ? remoteRequest<SeedStatusResponse>(instanceId, 'GET', '/api/seed/status')
+      : request<SeedStatusResponse>('/seed/status');
+  },
+  loadBase: () => {
+    const instanceId = getInstanceId();
+    return instanceId
+      ? remoteRequest<SeedLoadResponse>(instanceId, 'POST', '/api/seed/base')
+      : request<SeedLoadResponse>('/seed/base', { method: 'POST' });
+  },
+  loadDemo: () => {
+    const instanceId = getInstanceId();
+    return instanceId
+      ? remoteRequest<SeedLoadResponse>(instanceId, 'POST', '/api/seed/demo')
+      : request<SeedLoadResponse>('/seed/demo', { method: 'POST' });
+  },
+  reset: (confirm: string) => {
+    const instanceId = getInstanceId();
+    const body = { confirm };
+    return instanceId
+      ? remoteRequest<SeedResetResponse>(instanceId, 'POST', '/api/seed/reset', body)
+      : request<SeedResetResponse>('/seed/reset', { method: 'POST', body: JSON.stringify(body) });
   },
 };
 

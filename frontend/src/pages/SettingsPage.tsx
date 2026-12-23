@@ -6,6 +6,7 @@ import {
   categories as categoryApi,
   settings as settingsApi,
   backups as backupsApi,
+  seed as seedApi,
   serviceCatalog,
   mcpPrompts as mcpPromptsApi,
   getInstanceId,
@@ -22,6 +23,7 @@ import type {
   CategoryResponse,
   BackupInfoDto,
   BackupStatusResponse,
+  SeedStatusResponse,
   ServiceCatalogEntry,
   McpPrompt,
   PromptArgumentDef,
@@ -43,6 +45,7 @@ const TABS = [
   { id: 'ajustes', label: 'Ajustes generales' },
   { id: 'backups', label: 'Copias de seguridad' },
   { id: 'prompts-mcp', label: 'Prompts MCP' },
+  { id: 'datos', label: 'Datos de ejemplo' },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
@@ -117,6 +120,7 @@ export function SettingsPage() {
       {activeTab === 'ajustes' && <GeneralSettingsTab />}
       {activeTab === 'backups' && <BackupsTab />}
       {activeTab === 'prompts-mcp' && <McpPromptsTab />}
+      {activeTab === 'datos' && <SeedTab />}
     </div>
   );
 }
@@ -1318,6 +1322,181 @@ function parseCronExpression(cron: string): ParsedBackupCron | null {
     return { frequency: 'monthly', weekday: '1', monthDay: d, hour: `${pad(h)}:${pad(m)}` };
   }
   return null;
+}
+
+// ── Seed (Datos de ejemplo) Tab ──────────────────────────────────────────────
+const RESET_CONFIRM_WORD = 'REINICIAR';
+
+function seedErrorMessage(err: unknown, fallback: string): string {
+  const msg = err instanceof Error ? err.message : '';
+  if (msg.includes('403')) return 'Solo el administrador puede hacer esto';
+  return msg || fallback;
+}
+
+function formatInserted(inserted: Record<string, number>): string {
+  const parts = Object.entries(inserted)
+    .filter(([, n]) => n > 0)
+    .map(([table, n]) => `${table}: ${n}`);
+  return parts.length > 0 ? parts.join(', ') : 'sin cambios (ya existía)';
+}
+
+function SeedTab() {
+  const [status, setStatus] = useState<SeedStatusResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<'base' | 'demo' | 'reset' | null>(null);
+  const [lastResult, setLastResult] = useState<string | null>(null);
+  const [confirmText, setConfirmText] = useState('');
+
+  const fetchStatus = useCallback(async () => {
+    try {
+      setStatus(await seedApi.status());
+    } catch (err) {
+      toast.error(seedErrorMessage(err, 'Error al cargar el estado de los datos'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchStatus(); }, [fetchStatus]);
+
+  const handleLoadBase = async () => {
+    setBusy('base');
+    try {
+      const result = await seedApi.loadBase();
+      const summary = formatInserted(result.inserted);
+      setLastResult(`Datos base: ${summary}`);
+      toast.success('Datos base cargados');
+      fetchStatus();
+    } catch (err) {
+      toast.error(seedErrorMessage(err, 'Error al cargar los datos base'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleLoadDemo = async () => {
+    setBusy('demo');
+    try {
+      const result = await seedApi.loadDemo();
+      const summary = formatInserted(result.inserted);
+      setLastResult(`Datos de simulacro: ${summary}`);
+      toast.success('Datos de simulacro cargados');
+      fetchStatus();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('409')) {
+        toast.error('Los datos de simulacro ya estaban cargados');
+        fetchStatus();
+      } else {
+        toast.error(seedErrorMessage(err, 'Error al cargar los datos de simulacro'));
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleReset = async () => {
+    setBusy('reset');
+    try {
+      const result = await seedApi.reset(confirmText);
+      toast.success(`Base de datos reiniciada. Copia previa: ${result.backup}`);
+      setLastResult(null);
+      setConfirmText('');
+      fetchStatus();
+    } catch (err) {
+      toast.error(seedErrorMessage(err, 'Error al reiniciar la base de datos'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (loading) return <div className="page-loading">Cargando...</div>;
+
+  const yesNo = (v: boolean | undefined) => (v ? 'Sí' : 'No');
+
+  return (
+    <>
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-header">
+          <Icon name="settings" size={16} style={{ color: 'var(--ink-3)' }} />
+          <h2 className="card-title">Datos de ejemplo</h2>
+        </div>
+        <div className="card-body">
+          <p style={{ color: 'var(--ink-3)', marginTop: 0 }}>
+            Facilita la configuración inicial o permite evaluar la aplicación sin cargar datos reales.
+          </p>
+          <ul style={{ margin: '0 0 16px', paddingLeft: 18 }}>
+            <li>Datos base cargados: <strong>{yesNo(status?.baseLoaded)}</strong></li>
+            <li>Datos de simulacro cargados: <strong>{yesNo(status?.demoLoaded)}</strong></li>
+          </ul>
+
+          <div className="form-group">
+            <button className="btn btn-primary" onClick={handleLoadBase} disabled={busy !== null}>
+              {busy === 'base' ? 'Cargando…' : 'Cargar datos base'}
+            </button>
+            <small style={{ color: 'var(--ink-3)', marginTop: 4, display: 'block' }}>
+              Categorías, artículos, equivalencias y prompts por defecto. Se puede repetir sin duplicar datos.
+            </small>
+          </div>
+
+          <div className="form-group">
+            <button
+              className="btn btn-primary"
+              onClick={handleLoadDemo}
+              disabled={busy !== null || status?.demoLoaded === true}
+            >
+              {busy === 'demo' ? 'Cargando…' : 'Cargar datos de simulacro'}
+            </button>
+            <small style={{ color: 'var(--ink-3)', marginTop: 4, display: 'block' }}>
+              Miembros, bancos, proveedores, locales y tickets de ejemplo, para evaluar la aplicación sin datos reales.
+              {status?.demoLoaded ? ' Ya están cargados; reinicia la base de datos para volver a cargarlos.' : ''}
+            </small>
+          </div>
+
+          {lastResult && (
+            <small style={{ display: 'block', color: 'var(--ink-2)' }}>{lastResult}</small>
+          )}
+        </div>
+      </div>
+
+      <div className="card" style={{ borderColor: 'var(--danger, #c0392b)' }}>
+        <div className="card-header">
+          <Icon name="alert" size={16} style={{ color: 'var(--danger, #c0392b)' }} />
+          <h2 className="card-title">Zona de peligro</h2>
+        </div>
+        <div className="card-body">
+          <h3 style={{ marginTop: 0 }}>Reiniciar base de datos</h3>
+          <p style={{ color: 'var(--ink-3)' }}>
+            Se eliminan todos los datos (tickets, miembros, bancos, categorías, artículos…) excepto el
+            administrador y los ajustes. Antes se crea automáticamente una copia de seguridad.
+          </p>
+          <div className="form-group">
+            <label htmlFor="seed-reset-confirm">
+              Escribe <strong>{RESET_CONFIRM_WORD}</strong> para confirmar
+            </label>
+            <input
+              id="seed-reset-confirm"
+              className="input"
+              type="text"
+              style={{ maxWidth: 240 }}
+              value={confirmText}
+              onChange={e => setConfirmText(e.target.value)}
+              placeholder={RESET_CONFIRM_WORD}
+              autoComplete="off"
+              disabled={busy !== null}
+            />
+          </div>
+          <button
+            className="btn btn-danger"
+            onClick={handleReset}
+            disabled={busy !== null || confirmText !== RESET_CONFIRM_WORD}
+          >
+            {busy === 'reset' ? 'Reiniciando…' : 'Reiniciar base de datos'}
+          </button>
+        </div>
+      </div>
+    </>
+  );
 }
 
 // ── Backups (Copias de seguridad) Tab ────────────────────────────────────────

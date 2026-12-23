@@ -81,9 +81,10 @@ async fn main() -> anyhow::Result<()> {
     let conn = storage::open(&db_path)?;
     let initial_password = args.initial_admin_password.as_deref().unwrap_or("admin123");
     storage::seed_admin_if_empty(&conn, initial_password)?;
-    // specs/027-agent-seed-data: resto de la semilla (categorías, proveedores, locales, artículos
-    // genéricos, equivalencias) — siempre después del admin (research.md R1).
-    storage::seed_data::seed_data_if_empty(&conn)?;
+    // specs/027-agent-seed-data + 065-seed-options: semilla base (categorías, artículos genéricos,
+    // equivalencias, prompts MCP) — siempre después del admin. Los datos de demostración
+    // (miembros, bancos, proveedores, tickets) solo se cargan bajo demanda.
+    storage::seed_data::seed_base_if_empty(&conn)?;
 
     let session_signer = SessionSigner::new(&session_secret);
 

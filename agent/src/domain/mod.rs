@@ -37,6 +37,7 @@ pub mod providers;
 pub mod reconciliation_groups;
 pub mod recurring_expenses;
 pub mod reports;
+pub mod seed_control;
 pub mod settings;
 pub mod telegram;
 pub mod ticket_line_attributions;

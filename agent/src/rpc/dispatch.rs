@@ -91,6 +91,8 @@ pub async fn dispatch(
         handle_price_index_route(conn, session_signer, route, &plaintext)
     } else if let Some(route) = parse_backup_route(operation) {
         handle_backup_route(conn, data_dir, session_signer, route, &plaintext).await
+    } else if let Some(route) = parse_seed_route(operation) {
+        handle_seed_route(conn, data_dir, session_signer, route, &plaintext)
     } else if let Some(route) = parse_family_contribution_route(operation) {
         handle_family_contribution_route(conn, session_signer, route, &plaintext)
     } else if let Some(route) = parse_mcp_prompts_route(operation) {
@@ -1929,6 +1931,63 @@ async fn handle_backup_route(
     };
 
     Ok(body)
+}
+
+// --- Semillas y reinicio (odd/tasks/065-seed-options.md) ----------------------------------------
+
+enum SeedRoute {
+    Status,
+    LoadBase,
+    LoadDemo,
+    Reset,
+}
+
+fn parse_seed_route(operation: &str) -> Option<SeedRoute> {
+    match operation {
+        "GET /api/seed/status" => Some(SeedRoute::Status),
+        "POST /api/seed/base" => Some(SeedRoute::LoadBase),
+        "POST /api/seed/demo" => Some(SeedRoute::LoadDemo),
+        "POST /api/seed/reset" => Some(SeedRoute::Reset),
+        _ => None,
+    }
+}
+
+/// Las cuatro operaciones son solo para administradores: sesión válida (401) y rol `Admin` (403).
+fn handle_seed_route(
+    conn: &rusqlite::Connection,
+    data_dir: &std::path::Path,
+    session_signer: &SessionSigner,
+    route: SeedRoute,
+    plaintext: &[u8],
+) -> Result<Vec<u8>, u16> {
+    let claims = require_session(session_signer, plaintext)?;
+    if claims.role != "Admin" {
+        return Err(403);
+    }
+
+    let body = match route {
+        SeedRoute::Status => {
+            serde_json::to_vec(&domain::seed_control::status(conn).map_err(domain_error_to_status)?)
+        }
+        SeedRoute::LoadBase => serde_json::to_vec(
+            &domain::seed_control::load_base(conn).map_err(domain_error_to_status)?,
+        ),
+        SeedRoute::LoadDemo => serde_json::to_vec(
+            &domain::seed_control::load_demo(conn).map_err(domain_error_to_status)?,
+        ),
+        SeedRoute::Reset => {
+            #[derive(serde::Deserialize)]
+            struct ResetRequest {
+                confirm: String,
+            }
+            let request: ResetRequest = parse_body(plaintext)?;
+            serde_json::to_vec(
+                &domain::seed_control::reset(conn, data_dir, &request.confirm)
+                    .map_err(domain_error_to_status)?,
+            )
+        }
+    };
+    body.map_err(|_| 500u16)
 }
 
 // --- Aportaciones familiares (specs/040-family-contributions, US2) --------------------------------
@@ -5181,5 +5240,192 @@ mod tests {
         )
         .await;
         assert_eq!(status, 400);
+    }
+
+    // --- Semillas y reinicio (odd/tasks/065-seed-options.md) ---
+
+    async fn call_seed(
+        conn: &rusqlite::Connection,
+        data_dir: &std::path::Path,
+        role: &str,
+        operation: &str,
+        extra: serde_json::Value,
+    ) -> (u16, Option<serde_json::Value>) {
+        let signer = SessionSigner::new(b"clave-de-prueba-32-bytes-larga!");
+        let cipher = SessionCipher::new(&[7u8; 32]);
+        let token = signer.issue(1, "usuario", role).unwrap();
+        let mut payload = serde_json::json!({ "token": token });
+        if let (Some(obj), Some(extra)) = (payload.as_object_mut(), extra.as_object()) {
+            obj.extend(extra.clone());
+        }
+        let encrypted = cipher.encrypt(payload.to_string().as_bytes()).unwrap();
+        let encrypted_b64 =
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, encrypted);
+        let (status, body_b64) = dispatch(
+            conn,
+            data_dir,
+            &signer,
+            &cipher,
+            operation,
+            &encrypted_b64,
+            &test_identity(),
+            "TEST-0000",
+            None,
+        )
+        .await;
+        let body = (status == 200).then(|| {
+            let encrypted =
+                base64::Engine::decode(&base64::engine::general_purpose::STANDARD, body_b64)
+                    .unwrap();
+            serde_json::from_slice(&cipher.decrypt(&encrypted).unwrap()).unwrap()
+        });
+        (status, body)
+    }
+
+    fn seed_test_conn() -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::storage::migrations::run_migrations(&conn).unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        crate::storage::seed_admin_if_empty(&conn, "admin123").unwrap();
+        conn
+    }
+
+    #[test]
+    fn parsea_rutas_de_semillas() {
+        assert!(matches!(
+            parse_seed_route("GET /api/seed/status"),
+            Some(SeedRoute::Status)
+        ));
+        assert!(matches!(
+            parse_seed_route("POST /api/seed/base"),
+            Some(SeedRoute::LoadBase)
+        ));
+        assert!(matches!(
+            parse_seed_route("POST /api/seed/demo"),
+            Some(SeedRoute::LoadDemo)
+        ));
+        assert!(matches!(
+            parse_seed_route("POST /api/seed/reset"),
+            Some(SeedRoute::Reset)
+        ));
+        assert!(parse_seed_route("GET /api/seed/demo").is_none());
+    }
+
+    #[tokio::test]
+    async fn dispatch_semillas_rechaza_con_403_a_quien_no_es_admin() {
+        let conn = seed_test_conn();
+        let dir = tempfile::tempdir().unwrap();
+        for operation in [
+            "GET /api/seed/status",
+            "POST /api/seed/base",
+            "POST /api/seed/demo",
+            "POST /api/seed/reset",
+        ] {
+            let (status, _) = call_seed(
+                &conn,
+                dir.path(),
+                "User",
+                operation,
+                serde_json::json!({ "confirm": "REINICIAR" }),
+            )
+            .await;
+            assert_eq!(status, 403, "{operation}");
+        }
+        let tickets: i64 = conn
+            .query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tickets, 0); // ninguna operación llegó a ejecutarse
+    }
+
+    #[tokio::test]
+    async fn dispatch_semillas_camino_feliz_del_admin() {
+        let conn = seed_test_conn();
+        let dir = tempfile::tempdir().unwrap();
+        let none = serde_json::json!({});
+
+        let (status, body) = call_seed(
+            &conn,
+            dir.path(),
+            "Admin",
+            "GET /api/seed/status",
+            none.clone(),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            body.unwrap(),
+            serde_json::json!({ "baseLoaded": false, "demoLoaded": false })
+        );
+
+        let (status, body) = call_seed(
+            &conn,
+            dir.path(),
+            "Admin",
+            "POST /api/seed/base",
+            none.clone(),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body.unwrap()["inserted"]["categories"], 10);
+
+        let (status, body) = call_seed(
+            &conn,
+            dir.path(),
+            "Admin",
+            "POST /api/seed/demo",
+            none.clone(),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body.unwrap()["inserted"]["members"], 3);
+
+        let (status, _) = call_seed(
+            &conn,
+            dir.path(),
+            "Admin",
+            "POST /api/seed/demo",
+            none.clone(),
+        )
+        .await;
+        assert_eq!(status, 409);
+
+        let (status, body) = call_seed(
+            &conn,
+            dir.path(),
+            "Admin",
+            "POST /api/seed/reset",
+            serde_json::json!({ "confirm": "REINICIAR" }),
+        )
+        .await;
+        assert_eq!(status, 200);
+        let backup = body.unwrap()["backup"].as_str().unwrap().to_string();
+        assert!(backup.starts_with("backup_"));
+
+        let (_, body) = call_seed(&conn, dir.path(), "Admin", "GET /api/seed/status", none).await;
+        assert_eq!(
+            body.unwrap(),
+            serde_json::json!({ "baseLoaded": false, "demoLoaded": false })
+        );
+    }
+
+    #[tokio::test]
+    async fn dispatch_semillas_reset_con_confirmacion_incorrecta_es_400() {
+        let conn = seed_test_conn();
+        let dir = tempfile::tempdir().unwrap();
+        crate::storage::seed_data::seed_demo(&conn).unwrap();
+
+        for body in [
+            serde_json::json!({ "confirm": "reiniciar" }),
+            serde_json::json!({ "confirm": "" }),
+            serde_json::json!({}),
+        ] {
+            let (status, _) =
+                call_seed(&conn, dir.path(), "Admin", "POST /api/seed/reset", body).await;
+            assert_eq!(status, 400);
+        }
+        let members: i64 = conn
+            .query_row("SELECT COUNT(*) FROM members", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(members, 4); // no se ha borrado nada
     }
 }

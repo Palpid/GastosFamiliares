@@ -70,7 +70,9 @@ sesión con `admin` / `admin123` (o la contraseña indicada en `--initial-admin-
 
 ## Usuarios por defecto
 
-La aplicación crea datos seed en el primer arranque (solo si las tablas están vacías).
+En el primer arranque la aplicación crea el usuario administrador y los **datos base** (solo si las
+tablas están vacías). Los datos de ejemplo se cargan bajo demanda desde **Ajustes → Datos de
+ejemplo** (solo administradores).
 
 ### Usuario administrador
 
@@ -82,24 +84,29 @@ La aplicación crea datos seed en el primer arranque (solo si las tablas están 
 
 > ⚠️ **Cambiar el password** tras el primer login.
 
-### Miembros familiares seed
-
-| Nombre | Tipo | Telegram ID | Permisos | Ingresos |
-|--------|------|-------------|----------|----------|
-| Administrador | Adult | 100001 | all | 0 € |
-| Pareja | Adult | 100002 | all | 2.000 € |
-| Hijo1 | Child | 100003 | view | 0 € |
-| Hijo2 | Child | 100004 | view | 0 € |
-
-> Los Telegram IDs son placeholders. Asígnalos reales desde el backoffice → Configuración → Miembros.
-
-### Catálogos seed
+### Datos base (primer arranque, también bajo demanda)
 
 - **Categorías:** Alimentación, Hogar, Transporte, Salud, Ocio, Educación, Ropa, Higiene, Mascotas, Otros
-- **Proveedores:** Mercadona, Consum, Carrefour, Lidl, Dia, Aldi
-- **Locales:** Uno por proveedor (direcciones placeholder)
 - **Artículos genéricos:** Leche entera, Pan de molde, Aceite de oliva, Arroz, Pasta, Detergente, Papel higiénico, Gasolina
 - **Equivalencias:** 3 reglas de ejemplo (e.g. "Leche entera Hacendado 1L" → "Leche entera")
+- **Prompts MCP de fábrica:** cierre de mes y evaluación de gastos del periodo
+
+### Datos de simulacro (solo bajo demanda)
+
+Sirven para configurar rápido la aplicación o evaluarla sin cargar datos reales. Se cargan una sola
+vez desde **Ajustes → Datos de ejemplo**:
+
+- **Miembros:** Pareja (Adult, 2.000 € de ingresos), Hijo1 e Hijo2 (Child, solo lectura)
+- **Bancos:** 2 bancos, con una cuenta corriente familiar y una tarjeta de crédito
+- **Proveedores y locales:** Mercadona, Consum, Carrefour, Lidl, Dia y Aldi, con 7 locales
+- **Tickets:** 14 tickets de los últimos ~3 meses, con líneas y reparto entre miembros
+- **Movimientos bancarios:** 6 movimientos pendientes de conciliar
+
+### Reiniciar la base de datos
+
+**Ajustes → Datos de ejemplo → Zona de peligro** borra todos los datos y conserva solo al
+administrador y los ajustes. Crea una copia de seguridad antes y exige escribir `REINICIAR`.
+Después se puede volver a cargar el seed base.
 
 ## Estructura del proyecto
 
